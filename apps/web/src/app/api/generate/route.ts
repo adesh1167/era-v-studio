@@ -15,10 +15,14 @@ import {
   verifyBearerToken,
 } from "@/lib/firebase/admin";
 import { getR2PublicUrl, uploadBufferToR2 } from "@/lib/r2";
+import { getSystemRuntimeSettings } from "@/lib/systemSettings";
+import {
+  dispatchJobToWorker,
+  extractDispatchDiagnostics,
+  getWorkerConfig,
+} from "@/lib/workerDispatch";
 
 const MAX_SELFIE_BYTES = 10 * 1024 * 1024;
-const DEFAULT_WORKER_DISPATCH_TIMEOUT_MS = 20_000;
-const WORKER_DISPATCH_RETRY_DELAY_MS = 600;
 const USER_FRIENDLY_DISPATCH_ERROR =
   "We could not queue your job with the media worker. Your credits have been automatically refunded.";
 const ALLOWED_MIME_TYPES = new Set([
@@ -122,102 +126,6 @@ function getCouplesExtraCredits(): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
 }
 
-function getWorkerDispatchTimeoutMs(): number {
-  const parsed = Number.parseInt(
-    process.env.WORKER_DISPATCH_TIMEOUT_MS ?? "",
-    10
-  );
-  if (!Number.isFinite(parsed)) {
-    return DEFAULT_WORKER_DISPATCH_TIMEOUT_MS;
-  }
-  return Math.min(60_000, Math.max(3_000, parsed));
-}
-
-function isTimeoutError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    (error.name === "TimeoutError" || error.name === "AbortError")
-  );
-}
-
-function isTransientDispatchError(error: unknown, status?: number): boolean {
-  if (typeof status === "number") {
-    return status === 502 || status === 503 || status === 504;
-  }
-  return !isTimeoutError(error);
-}
-
-function extractDispatchDiagnostics(error: unknown): {
-  name: string;
-  message: string;
-  causeCode?: string;
-} {
-  if (!(error instanceof Error)) {
-    return { name: "UnknownError", message: String(error) };
-  }
-  const cause = (error as { cause?: unknown }).cause;
-  const causeCode =
-    cause &&
-    typeof cause === "object" &&
-    "code" in cause &&
-    typeof (cause as { code?: unknown }).code === "string"
-      ? (cause as { code: string }).code
-      : undefined;
-
-  return {
-    name: error.name,
-    message: error.message,
-    ...(causeCode ? { causeCode } : {}),
-  };
-}
-
-async function dispatchJobToWorker(
-  workerUrl: string,
-  workerSecret: string,
-  jobId: string
-): Promise<void> {
-  const timeoutMs = getWorkerDispatchTimeoutMs();
-
-  for (let attempt = 0; attempt < 2; attempt++) {
-    let response: Response;
-    try {
-      response = await fetch(`${workerUrl}/process-job`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Worker-Secret": workerSecret,
-        },
-        body: JSON.stringify({ jobId }),
-        signal: AbortSignal.timeout(timeoutMs),
-      });
-    } catch (networkError) {
-      if (attempt === 0 && isTransientDispatchError(networkError)) {
-        await new Promise((resolve) =>
-          setTimeout(resolve, WORKER_DISPATCH_RETRY_DELAY_MS)
-        );
-        continue;
-      }
-      throw networkError;
-    }
-
-    if (response.ok) {
-      return;
-    }
-
-    const detail = await response.text().catch(() => "");
-    const statusErr = new Error(
-      `Worker returned ${response.status}: ${detail.slice(0, 200)}`
-    );
-    if (attempt === 0 && isTransientDispatchError(statusErr, response.status)) {
-      await new Promise((resolve) =>
-        setTimeout(resolve, WORKER_DISPATCH_RETRY_DELAY_MS)
-      );
-      continue;
-    }
-    throw statusErr;
-  }
-}
-
 async function refundFailedDispatch(
   jobId: string,
   userId: string,
@@ -277,6 +185,18 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: "Authentication required." },
       { status: 401 }
+    );
+  }
+
+  const runtimeSettings = await getSystemRuntimeSettings();
+  if (runtimeSettings.pauseJobDispatch) {
+    return NextResponse.json(
+      {
+        error:
+          runtimeSettings.maintenanceBanner ||
+          "Generation is temporarily paused for maintenance. Please try again shortly.",
+      },
+      { status: 503 }
     );
   }
 
@@ -355,14 +275,14 @@ export async function POST(req: NextRequest) {
     selfie2Buffer = selfie2Check.buffer;
   }
 
-  const workerUrl = process.env.WORKER_URL?.trim().replace(/\/+$/, "");
-  const workerSecret = process.env.WORKER_SHARED_SECRET?.trim();
-  if (!workerUrl || !workerSecret) {
+  const workerCfg = getWorkerConfig();
+  if (!workerCfg) {
     return NextResponse.json(
       { error: "Generation worker is not configured yet." },
       { status: 503 }
     );
   }
+  const { workerUrl, workerSecret } = workerCfg;
 
   await ensureUserProfile(decoded);
 

@@ -21,6 +21,7 @@
     "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/worker && npm run typecheck --workspace=apps/web",
     "lint": "npm run lint --workspace=apps/web",
     "annotate:templates": "tsx scripts/annotate-templates.ts",
+    "admin:role": "tsx scripts/set-admin-role.ts",
     "deploy:worker": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1",
     "deploy:worker:dry": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -DryRun",
     "deploy:worker:env": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -SkipBuild"

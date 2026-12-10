@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clapperboard, Coins, LogOut, Menu, X } from "lucide-react";
+import { Clapperboard, Coins, LogOut, Menu, ShieldCheck, X } from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui";
 import { useAuth } from "./AuthProvider";
 
@@ -16,8 +16,12 @@ const NAV_ITEMS = [
 
 export function SiteHeader() {
   const pathname = usePathname();
-  const { user, profile, loading, signOutUser } = useAuth();
+  const { user, profile, adminRole, loading, signOutUser } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const navItems =
+    !loading && user && adminRole
+      ? [...NAV_ITEMS, { href: "/admin", label: "Admin" }]
+      : NAV_ITEMS;
 
   return (
     <header className="sticky top-0 z-40 border-b border-white/10 bg-background/85 backdrop-blur-md">
@@ -46,14 +50,16 @@ export function SiteHeader() {
           aria-label="Primary navigation"
           className="hidden items-center gap-1 rounded-xl border border-white/10 bg-surface/80 p-1 md:flex"
         >
-          {NAV_ITEMS.map((item) => {
-            const active = pathname === item.href;
+          {navItems.map((item) => {
+            const active =
+              pathname === item.href ||
+              (item.href === "/admin" && Boolean(pathname?.startsWith("/admin/")));
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 aria-current={active ? "page" : undefined}
-                className={`relative rounded-lg px-4 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors ${
+                className={`relative inline-flex items-center gap-1.5 rounded-lg px-4 py-1.5 text-xs font-semibold tracking-wide uppercase transition-colors ${
                   active
                     ? "text-primary-light"
                     : "text-muted-soft hover:text-foreground"
@@ -65,6 +71,9 @@ export function SiteHeader() {
                     transition={{ type: "spring", stiffness: 380, damping: 32 }}
                     className="absolute inset-0 -z-10 rounded-lg border border-primary-soft/35 bg-gradient-to-r from-gradient-from/15 to-gradient-to/15"
                   />
+                ) : null}
+                {item.href === "/admin" ? (
+                  <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 ) : null}
                 <span>{item.label}</span>
               </Link>
@@ -155,21 +164,27 @@ export function SiteHeader() {
             className="overflow-hidden border-t border-white/10 bg-background-alt md:hidden"
           >
             <div className="flex flex-col gap-1 px-4 py-3">
-              {NAV_ITEMS.map((item) => {
-                const active = pathname === item.href;
+              {navItems.map((item) => {
+                const active =
+                  pathname === item.href ||
+                  (item.href === "/admin" &&
+                    Boolean(pathname?.startsWith("/admin/")));
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
                     onClick={() => setMobileOpen(false)}
-                    className={`rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
+                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
                       active
                         ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
                         : "text-muted-soft hover:bg-white/5 hover:text-foreground"
                     }`}
                   >
-                    {item.label}
+                    {item.href === "/admin" ? (
+                      <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    ) : null}
+                    <span>{item.label}</span>
                   </Link>
                 );
               })}

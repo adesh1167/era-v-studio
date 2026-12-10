@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Bebas_Neue, JetBrains_Mono, Space_Grotesk } from "next/font/google";
 import { AuthProvider } from "@/components/AuthProvider";
+import { MaintenanceBanner } from "@/components/MaintenanceBanner";
 import { MissionProgressProvider } from "@/components/MissionProgressProvider";
 import { MotionProvider } from "@/components/MotionProvider";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -83,6 +84,7 @@ export default function RootLayout({
           <AuthProvider>
             <MissionProgressProvider>
               <SiteHeader />
+              <MaintenanceBanner />
               <main className="relative z-10 w-full min-w-0 flex-1">
                 {children}
               </main>

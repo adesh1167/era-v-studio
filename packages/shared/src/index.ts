@@ -4,3 +4,4 @@ export * from "./types";
 export * from "./annotations";
 export * from "./pricing";
 export * from "./templates";
+export * from "./admin";

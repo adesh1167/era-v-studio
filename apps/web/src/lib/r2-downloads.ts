@@ -1,4 +1,4 @@
-import { GetObjectCommand } from "@aws-sdk/client-s3";
+import { GetObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { getR2Client } from "@/lib/r2";
 
@@ -64,4 +64,43 @@ export async function getR2ObjectBuffer(key: string): Promise<Buffer> {
 
   const bytes = await response.Body.transformToByteArray();
   return Buffer.from(bytes);
+}
+
+export async function checkR2ObjectExists(key: string): Promise<boolean> {
+  const cleanKey = key.trim().replace(/^\/+/, "");
+  if (!cleanKey) {
+    return false;
+  }
+
+  try {
+    await getR2Client().send(
+      new HeadObjectCommand({
+        Bucket: getBucketName(),
+        Key: cleanKey,
+      })
+    );
+    return true;
+  } catch (error) {
+    const err = error as {
+      name?: string;
+      Code?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    if (
+      err?.$metadata?.httpStatusCode === 404 ||
+      err?.name === "NotFound" ||
+      err?.name === "NoSuchKey" ||
+      err?.Code === "NotFound" ||
+      err?.Code === "NoSuchKey"
+    ) {
+      return false;
+    }
+    if (
+      error instanceof Error &&
+      error.message.includes("Cloudflare R2 is not configured")
+    ) {
+      return false;
+    }
+    throw error;
+  }
 }

@@ -14,8 +14,10 @@ export function GlobalMissionIndicator() {
     pathname === "/studio" || Boolean(pathname?.startsWith("/studio/"));
   const isVaultRoute =
     pathname === "/gallery" || Boolean(pathname?.startsWith("/gallery/"));
+  const isAdminRoute =
+    pathname === "/admin" || Boolean(pathname?.startsWith("/admin/"));
 
-  if (!user || runningJobs.length === 0 || isStudioRoute || isVaultRoute) {
+  if (!user || runningJobs.length === 0 || isStudioRoute || isVaultRoute || isAdminRoute) {
     return null;
   }
 

@@ -18,7 +18,11 @@ import {
   type User,
 } from "firebase/auth";
 import { doc, onSnapshot, serverTimestamp, setDoc } from "firebase/firestore";
-import type { UserProfile } from "@retro-studio/shared";
+import {
+  AdminRoleSchema,
+  type AdminRole,
+  type UserProfile,
+} from "@retro-studio/shared";
 import {
   createGoogleProvider,
   getFirebaseAuth,
@@ -29,6 +33,7 @@ import {
 interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
+  adminRole: AdminRole | null;
   loading: boolean;
   configured: boolean;
   signInWithGoogle: () => Promise<void>;
@@ -47,6 +52,7 @@ const AuthContext = createContext<AuthContextValue | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
+  const [adminRole, setAdminRole] = useState<AdminRole | null>(null);
   const [configured] = useState(() => isFirebaseClientConfigured());
   const [loading, setLoading] = useState(() => isFirebaseClientConfigured());
 
@@ -69,9 +75,22 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
       if (!firebaseUser) {
         setProfile(null);
+        setAdminRole(null);
         setLoading(false);
         return;
       }
+
+      void firebaseUser
+        .getIdTokenResult()
+        .then((tokenResult) => {
+          const parsed = AdminRoleSchema.safeParse(
+            tokenResult.claims.adminRole
+          );
+          setAdminRole(parsed.success ? parsed.data : null);
+        })
+        .catch(() => {
+          setAdminRole(null);
+        });
 
       const userRef = doc(db, "users", firebaseUser.uid);
       unsubscribeProfile = onSnapshot(
@@ -163,6 +182,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       value={{
         user,
         profile,
+        adminRole,
         loading,
         configured,
         signInWithGoogle,
