@@ -1,0 +1,113 @@
+runConfig:
+  cpu: 1
+  memoryMiB: 1024
+  minInstances: 0
+  maxInstances: 3
+  concurrency: 80
+
+env:
+  - variable: HOSTNAME
+    value: "0.0.0.0"
+    availability:
+      - RUNTIME
+  - variable: NEXT_PUBLIC_APP_URL
+    value: "https://era-v-web--retrogameselfie.us-central1.hosted.app"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_SUPPORT_EMAIL
+    value: "adesh1167@gmail.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: INITIAL_FREE_CREDITS
+    value: "0"
+    availability:
+      - RUNTIME
+  - variable: POLAR_ENV
+    value: "sandbox"
+    availability:
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_API_KEY
+    value: "AIzaSyCUT6o8LxW5O4vHLadCGmkHMqemR3NpJF4"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN
+    value: "retrogameselfie.firebaseapp.com"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_PROJECT_ID
+    value: "retrogameselfie"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET
+    value: "retrogameselfie.firebasestorage.app"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID
+    value: "25372317262"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_FIREBASE_APP_ID
+    value: "1:25372317262:web:cab5f6a33572c01ec8d51f"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY
+    value: "pk_test_380146c6423b05553afc79d3a12bb220fe79398c"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: ADMIN_FIREBASE_PROJECT_ID
+    value: "retrogameselfie"
+    availability:
+      - RUNTIME
+  - variable: ADMIN_FIREBASE_CLIENT_EMAIL
+    value: "firebase-adminsdk-fbsvc@retrogameselfie.iam.gserviceaccount.com"
+    availability:
+      - RUNTIME
+  - variable: R2_BUCKET_NAME
+    value: "retro-studio-media"
+    availability:
+      - RUNTIME
+  - variable: R2_PUBLIC_URL
+    value: "https://pub-02f77f0cdb36491c815f565b5ec19fe6.r2.dev"
+    availability:
+      - RUNTIME
+  - variable: WORKER_URL
+    value: "https://retro-worker-fublia4ikq-uc.a.run.app"
+    availability:
+      - RUNTIME
+  - variable: WORKER_DISPATCH_TIMEOUT_MS
+    value: "20000"
+    availability:
+      - RUNTIME
+  - variable: ADMIN_FIREBASE_PRIVATE_KEY
+    secret: FIREBASE_PRIVATE_KEY
+    availability:
+      - RUNTIME
+  - variable: PAYSTACK_SECRET_KEY
+    secret: PAYSTACK_SECRET_KEY
+    availability:
+      - RUNTIME
+  - variable: WORKER_SHARED_SECRET
+    secret: WORKER_SHARED_SECRET
+    availability:
+      - RUNTIME
+  - variable: R2_ACCOUNT_ID
+    secret: R2_ACCOUNT_ID
+    availability:
+      - RUNTIME
+  - variable: R2_ACCESS_KEY_ID
+    secret: R2_ACCESS_KEY_ID
+    availability:
+      - RUNTIME
+  - variable: R2_SECRET_ACCESS_KEY
+    secret: R2_SECRET_ACCESS_KEY
+    availability:
+      - RUNTIME

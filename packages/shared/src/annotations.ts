@@ -1,0 +1,121 @@
+import { z } from "zod";
+
+export const TemplateModeSchema = z.enum([
+  "solo_swap",
+  "duo_swap",
+  "group_insert",
+  "world_destination",
+]);
+export type TemplateMode = z.infer<typeof TemplateModeSchema>;
+
+export const TemplateStyleSchema = z.enum([
+  "photorealistic",
+  "stylized_game_art",
+]);
+export type TemplateStyle = z.infer<typeof TemplateStyleSchema>;
+
+export const CharacterSlotSchema = z.enum([
+  "auto",
+  "solo",
+  "male_lead",
+  "female_lead",
+  "duo_both",
+]);
+export type CharacterSlot = z.infer<typeof CharacterSlotSchema>;
+
+export const ResolvedCharacterSlotSchema = z.enum([
+  "solo",
+  "male_lead",
+  "female_lead",
+  "duo_both",
+]);
+export type ResolvedCharacterSlot = z.infer<typeof ResolvedCharacterSlotSchema>;
+
+export const TargetAspectRatioSchema = z.enum(["4:5", "16:9", "9:16"]);
+export type TargetAspectRatio = z.infer<typeof TargetAspectRatioSchema>;
+
+export const ReplaceableSlotIdSchema = z.enum([
+  "solo",
+  "male_lead",
+  "female_lead",
+]);
+export type ReplaceableSlotId = z.infer<typeof ReplaceableSlotIdSchema>;
+
+export const ReplaceableSlotAnnotationSchema = z.object({
+  slotId: ReplaceableSlotIdSchema,
+  position: z.string(),
+  clothing: z.string(),
+  poseAndExpression: z.string(),
+  visibleSkinAreas: z.array(z.string()),
+  genderPresentation: z.enum(["male", "female", "neutral"]),
+});
+export type ReplaceableSlotAnnotation = z.infer<
+  typeof ReplaceableSlotAnnotationSchema
+>;
+
+export const ComplianceFlagsSchema = z.object({
+  hasVisibleLogoOrText: z.boolean(),
+  hasWatermark: z.boolean(),
+  hasVisibleWeapon: z.boolean(),
+  notes: z.string().nullable(),
+});
+export type ComplianceFlags = z.infer<typeof ComplianceFlagsSchema>;
+
+/**
+ * Structured payload returned directly by Gemini Vision in scripts/annotate-templates.ts.
+ */
+export const GeminiAnnotationPayloadSchema = z.object({
+  mode: TemplateModeSchema,
+  style: TemplateStyleSchema,
+  lightingAndPalette: z.string(),
+  replaceableSlots: z.array(ReplaceableSlotAnnotationSchema),
+  fixedElements: z.array(z.string()),
+  sceneSummary: z.string(),
+  complianceFlags: ComplianceFlagsSchema,
+});
+export type GeminiAnnotationPayload = z.infer<
+  typeof GeminiAnnotationPayloadSchema
+>;
+
+export const TemplateAssetAnnotationSchema = GeminiAnnotationPayloadSchema.extend({
+  templateId: z.string(),
+  role: z.enum(["base", "destination"]),
+  localPath: z.string(),
+  sha256: z.string(),
+  locked: z.boolean().optional(),
+  r2Url: z.string().optional(),
+  width: z.number().int().positive(),
+  height: z.number().int().positive(),
+  aspectRatio: TargetAspectRatioSchema,
+  annotatedAt: z.string(),
+});
+export type TemplateAssetAnnotation = z.infer<
+  typeof TemplateAssetAnnotationSchema
+>;
+
+export const TemplateAnnotationEntrySchema = z.object({
+  base: TemplateAssetAnnotationSchema.optional(),
+  destination: TemplateAssetAnnotationSchema.optional(),
+});
+export type TemplateAnnotationEntry = z.infer<
+  typeof TemplateAnnotationEntrySchema
+>;
+
+export const TemplateAnnotationsManifestSchema = z.object({
+  version: z.literal(1),
+  generatedAt: z.string(),
+  templates: z.record(z.string(), TemplateAnnotationEntrySchema),
+});
+export type TemplateAnnotationsManifest = z.infer<
+  typeof TemplateAnnotationsManifestSchema
+>;
+
+export const TemplateMetaOverrideSchema = z.object({
+  worldId: z.string().optional(),
+  title: z.string().optional(),
+  supportedOutputTypes: z
+    .array(z.enum(["selfie_pack", "video_5s", "video_10s", "video_30s"]))
+    .optional(),
+  defaultAspectRatio: TargetAspectRatioSchema.optional(),
+});
+export type TemplateMetaOverride = z.infer<typeof TemplateMetaOverrideSchema>;

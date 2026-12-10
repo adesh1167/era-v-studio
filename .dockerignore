@@ -1,0 +1,15 @@
+node_modules
+**/node_modules
+.git
+.gitignore
+apps/web
+!apps/web/package.json
+apps/worker/dist
+packages/shared/dist
+.env
+.env.*
+**/.env
+**/.env.*
+*.log
+.DS_Store
+Thumbs.db

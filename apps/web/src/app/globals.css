@@ -1,0 +1,380 @@
+@import "tailwindcss";
+
+:root {
+  /* ==========================================================================
+     SINGLE-SOURCE THEME PALETTE
+     Change the core colors below to re-theme the entire website from one file.
+     ========================================================================== */
+
+  /* Surfaces & Backgrounds */
+  --background: #09090b;
+  --background-alt: #0d0d11;
+  --background-deep: #070709;
+  --surface: #121217;
+  --surface-elevated: #181820;
+  --overlay-scrim: rgba(0, 0, 0, 0.72);
+
+  /* Text Neutrals */
+  --foreground: #f4f4f6;
+  --muted-soft: #d4d4d8;
+  --muted: #a1a1aa;
+  --subtle: #71717a;
+
+  /* Core Brand Accents */
+  --primary: #f59e0b;
+  --primary-foreground: #ffffff;
+  --secondary: #f43f5e;
+  --gradient-via: #f97316;
+  --success: #10b981;
+
+  /* Derived Accent Tints (auto-update when --primary, --secondary, or --success change) */
+  --primary-soft: color-mix(in srgb, var(--primary) 82%, white);
+  --primary-light: color-mix(in srgb, var(--primary) 64%, white);
+  --primary-pale: color-mix(in srgb, var(--primary) 42%, white);
+
+  --secondary-soft: color-mix(in srgb, var(--secondary) 82%, white);
+  --secondary-light: color-mix(in srgb, var(--secondary) 64%, white);
+  --secondary-pale: color-mix(in srgb, var(--secondary) 42%, white);
+
+  --success-soft: color-mix(in srgb, var(--success) 78%, white);
+  --success-light: color-mix(in srgb, var(--success) 56%, white);
+  --success-pale: color-mix(in srgb, var(--success) 35%, white);
+
+  /* Brand Gradients */
+  --gradient-from: var(--primary);
+  --gradient-to: var(--secondary);
+  --gradient-brand: linear-gradient(
+    90deg,
+    var(--gradient-from) 0%,
+    var(--gradient-to) 100%
+  );
+  --gradient-brand-rich: linear-gradient(
+    90deg,
+    var(--gradient-from) 0%,
+    var(--gradient-via) 50%,
+    var(--gradient-to) 100%
+  );
+  --gradient-brand-text: linear-gradient(
+    90deg,
+    var(--primary-light) 0%,
+    var(--primary) 50%,
+    var(--secondary) 100%
+  );
+  --gradient-brand-border: linear-gradient(
+    135deg,
+    var(--gradient-from) 0%,
+    var(--gradient-to) 100%
+  );
+
+  /* Browser UI & Scrollbars */
+  --scrollbar-track: #0c0c10;
+  --scrollbar-thumb: #2e2e38;
+
+  color-scheme: dark;
+  accent-color: var(--primary);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-background-alt: var(--background-alt);
+  --color-background-deep: var(--background-deep);
+  --color-surface: var(--surface);
+  --color-surface-elevated: var(--surface-elevated);
+
+  --color-foreground: var(--foreground);
+  --color-muted-soft: var(--muted-soft);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+
+  --color-primary: var(--primary);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-light: var(--primary-light);
+  --color-primary-pale: var(--primary-pale);
+  --color-primary-foreground: var(--primary-foreground);
+
+  --color-secondary: var(--secondary);
+  --color-secondary-soft: var(--secondary-soft);
+  --color-secondary-light: var(--secondary-light);
+  --color-secondary-pale: var(--secondary-pale);
+
+  --color-gradient-from: var(--gradient-from);
+  --color-gradient-via: var(--gradient-via);
+  --color-gradient-to: var(--gradient-to);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-light: var(--success-light);
+  --color-success-pale: var(--success-pale);
+
+  --font-display: var(--font-bebas-neue);
+  --font-sans: var(--font-space-grotesk);
+  --font-mono: var(--font-jetbrains-mono);
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-space-grotesk), system-ui, -apple-system, sans-serif;
+}
+
+.font-display {
+  font-family: var(--font-bebas-neue), Impact, sans-serif;
+  letter-spacing: 0.04em;
+}
+
+/* Precision vertical text-box trimming for badges, tags, and compact UI labels */
+.text-trim {
+  text-box: trim-both cap alphabetic;
+}
+
+/* Theme gradient utilities */
+.bg-brand-gradient {
+  background-image: var(--gradient-brand);
+}
+
+.bg-brand-gradient-rich {
+  background-image: var(--gradient-brand-rich);
+}
+
+.text-brand-gradient {
+  background-image: var(--gradient-brand-text);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Theme-driven ambient glows & hero radial backdrop */
+.hud-glow-primary {
+  box-shadow: 0 0 24px color-mix(in srgb, var(--primary) 30%, transparent);
+}
+
+.hud-glow-primary-lg {
+  box-shadow: 0 0 32px color-mix(in srgb, var(--primary) 35%, transparent);
+}
+
+.hud-glow-card {
+  box-shadow: 0 0 28px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.hud-hero-backdrop {
+  background:
+    radial-gradient(
+      ellipse at top right,
+      color-mix(in srgb, var(--secondary) 18%, transparent),
+      transparent 52%
+    ),
+    radial-gradient(
+      ellipse at top left,
+      color-mix(in srgb, var(--primary) 18%, transparent),
+      transparent 50%
+    ),
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--background) 45%, transparent),
+      var(--background) 94%
+    );
+}
+
+/* Subtle CSS-only atmospheric film grain & scanline texture (no SVG) */
+.hud-grain {
+  background-image:
+    radial-gradient(rgba(255, 255, 255, 0.045) 0.6px, transparent 0.6px),
+    linear-gradient(
+      to bottom,
+      rgba(255, 255, 255, 0.015) 0%,
+      transparent 50%,
+      rgba(0, 0, 0, 0.08) 100%
+    );
+  background-size: 3px 3px, 100% 4px;
+}
+
+/* Dark glassmorphic HUD surface */
+.hud-panel {
+  background: color-mix(in srgb, var(--surface) 78%, transparent);
+  backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Active primary-to-secondary gradient border treatment */
+.hud-active-border {
+  border: 1px solid transparent;
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--surface) 94%, transparent),
+      color-mix(in srgb, var(--surface) 94%, transparent)
+    ),
+    var(--gradient-brand-border);
+  background-origin: border-box;
+  background-clip: padding-box, border-box;
+}
+
+/* Visible keyboard focus indicator across all interactive controls */
+:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* Post-interaction form validation styling (never premature :invalid on load) */
+:is(input, select, textarea):user-invalid {
+  border-color: var(--secondary);
+}
+
+:is(input, select, textarea):user-valid {
+  border-color: var(--success);
+}
+
+.field-error {
+  display: none;
+}
+
+:is(input, select, textarea):user-invalid + .field-error,
+.field-group:has(:is(input, select, textarea):user-invalid) .field-error {
+  display: block;
+}
+
+/* Accessible visually-hidden utility */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+/* Subtle telemetry pulse opted in only when motion is allowed */
+@keyframes hud-pulse {
+  0%,
+  100% {
+    opacity: 0.65;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.hud-live-dot {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hud-pulse 2.2s ease-in-out infinite;
+  }
+}
+
+/* Desktop credit-cost table with sticky headers */
+.pricing-table-wrapper {
+  overflow-x: auto;
+  max-inline-size: 100%;
+}
+
+.pricing-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+
+.pricing-table thead {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 1;
+}
+
+.pricing-table tbody th {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+}
+
+/* Mobile horizontal slide carousel for credit cost per mission */
+.mission-carousel-track {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  touch-action: manipulation;
+  scrollbar-width: none;
+  padding-inline: 0.25rem;
+  padding-block: 0.25rem;
+}
+
+.mission-carousel-track::-webkit-scrollbar {
+  display: none;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mission-carousel-track {
+    scroll-behavior: smooth;
+  }
+}
+
+.mission-carousel-slide {
+  flex: 0 0 88%;
+  scroll-snap-align: center;
+}
+
+/* Native top-layer modal dialog backdrop & scroll containment */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: color-mix(in srgb, var(--background-deep) 86%, transparent);
+  backdrop-filter: blur(8px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Top-layer entry/exit transitions for MissionProgressOverlay */
+dialog.mission-dialog {
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(10px) scale(0.98);
+  }
+}
+
+dialog.mission-dialog[open] {
+  opacity: 1;
+
+  @starting-style {
+    opacity: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    transform: translateY(0) scale(1);
+
+    @starting-style {
+      transform: translateY(10px) scale(0.98);
+    }
+  }
+}
+
+dialog.mission-dialog::backdrop {
+  background-color: rgba(0, 0, 0, 0);
+  transition-property: background-color, display, overlay;
+  transition-duration: 0.25s;
+  transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+
+dialog.mission-dialog[open]::backdrop {
+  background-color: color-mix(in srgb, var(--background-deep) 86%, transparent);
+
+  @starting-style {
+    background-color: rgba(0, 0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  dialog.mission-dialog,
+  dialog.mission-dialog::backdrop {
+    transition-duration: 0.1s;
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "retro-studio/hostinger-mailer",
+  "description": "Optional PHP 8+ Hostinger SMTP email relay for Neon Coast Studio worker.",
+  "type": "project",
+  "require": {
+    "php": ">=8.0",
+    "phpmailer/phpmailer": "^6.9"
+  }
+}

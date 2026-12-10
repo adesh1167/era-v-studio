@@ -1,0 +1,44 @@
+# Dependencies & Lockfiles
+node_modules/
+**/node_modules/
+package-lock.json
+pnpm-lock.yaml
+yarn.lock
+
+# Build Outputs & Caches
+.next/
+**/.next/
+out/
+dist/
+**/dist/
+build/
+.vercel/
+.turbo/
+*.tsbuildinfo
+
+# Logs & Temp Files
+*.log
+npm-debug.log*
+tmp/
+temp/
+
+# Local Master Template Binaries & Large Media (prevent token burn)
+assets/templates/**
+*.mp4
+*.mov
+*.webm
+*.mp3
+*.wav
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.jfif
+
+# Secrets & Environment Files
+.env
+.env.*
+!.env.example
+*firebase-adminsdk*.json
+service-account*.json

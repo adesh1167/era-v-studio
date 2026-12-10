@@ -1,0 +1,40 @@
+{
+  "apphosting": {
+    "backendId": "era-v-web",
+    "rootDir": "/",
+    "ignore": [
+      "node_modules",
+      "apps/web/node_modules",
+      "apps/worker/node_modules",
+      "packages/shared/node_modules",
+      "apps/web/.next",
+      "apps/worker/dist",
+      "packages/shared/dist",
+      ".git",
+      "firebase-debug.log",
+      "firebase-debug.*.log",
+      "docs",
+      "services"
+    ]
+  },
+  "firestore": {
+    "rules": "firestore.rules",
+    "indexes": "firestore.indexes.json",
+    "location": "us-central1"
+  },
+  "auth": {
+    "providers": {
+      "anonymous": false,
+      "emailPassword": true,
+      "googleSignIn": {
+        "oAuthBrandDisplayName": "Era V Studio",
+        "supportEmail": "adesh1167@gmail.com",
+        "authorizedRedirectUris": [
+          "https://retrogameselfie.firebaseapp.com/__/auth/handler",
+          "https://era-v-web--retrogameselfie.us-central1.hosted.app",
+          "http://localhost:3000"
+        ]
+      }
+    }
+  }
+}

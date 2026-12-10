@@ -1,0 +1,32 @@
+{
+  "name": "retro-openworld-studio",
+  "version": "0.1.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "scripts": {
+    "dev:web": "npm run dev --workspace=apps/web",
+    "dev:worker": "npm run dev --workspace=apps/worker",
+    "build": "npm run build --workspace=packages/shared && npm run build --workspace=apps/worker && npm run build --workspace=apps/web",
+    "build:shared": "npm run build --workspace=packages/shared",
+    "build:worker": "npm run build --workspace=apps/worker",
+    "build:web": "npm run build --workspace=apps/web",
+    "apphosting:build": "npm install --no-save --no-audit --no-fund lightningcss-linux-x64-gnu@1.32.0 @tailwindcss/oxide-linux-x64-gnu@4.3.3 && npm run build --workspace=packages/shared && npm run build --workspace=apps/web",
+    "start": "npm run start --workspace=apps/web",
+    "typecheck": "npm run typecheck --workspace=packages/shared && npm run typecheck --workspace=apps/worker && npm run typecheck --workspace=apps/web",
+    "lint": "npm run lint --workspace=apps/web",
+    "annotate:templates": "tsx scripts/annotate-templates.ts",
+    "deploy:worker": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1",
+    "deploy:worker:dry": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -DryRun",
+    "deploy:worker:env": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -SkipBuild"
+  },
+  "devDependencies": {
+    "@google/genai": "^3.7.0",
+    "sharp": "^0.35.6"
+  }
+}
