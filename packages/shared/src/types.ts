@@ -1,8 +1,10 @@
 import type {
+  CharacterPlacementAction,
   CharacterSlot,
   ResolvedCharacterSlot,
   TargetAspectRatio,
   TemplateAnnotationEntry,
+  TemplatePlacementSupport,
 } from "./annotations";
 
 export type OutputType = "selfie_pack" | "video_5s" | "video_10s" | "video_30s";
@@ -51,6 +53,8 @@ export type TemplateFormatTag =
   | "HD Portrait"
   | "Selfie & Video";
 
+export type TemplatePublishStatus = "draft" | "live" | "archived";
+
 export interface RetroTemplate {
   id: string;
   worldId: GameWorldId;
@@ -71,7 +75,14 @@ export interface RetroTemplate {
   negativePrompt: string;
   defaultAspectRatio?: TargetAspectRatio;
   supportsCouplesMode?: boolean;
+  placementSupport?: TemplatePlacementSupport;
+  defaultPlacementAction?: CharacterPlacementAction;
   annotations?: TemplateAnnotationEntry;
+  status?: TemplatePublishStatus;
+  sortOrder?: number;
+  previewImageUrl?: string | null;
+  previewVideoUrl?: string | null;
+  updatedAt?: string;
 }
 
 export interface CreditPack {
@@ -110,6 +121,7 @@ export interface GenerationJob {
   rawImageUrl?: string;
   requestedSlot?: CharacterSlot;
   resolvedSlot?: ResolvedCharacterSlot;
+  placementAction?: CharacterPlacementAction;
   rawSelfieKey2?: string;
   rawSelfieUrl2?: string;
   targetAspectRatio?: TargetAspectRatio;

@@ -31,6 +31,20 @@ export const ResolvedCharacterSlotSchema = z.enum([
 ]);
 export type ResolvedCharacterSlot = z.infer<typeof ResolvedCharacterSlotSchema>;
 
+export const CharacterPlacementActionSchema = z.enum(["replace", "add"]);
+export type CharacterPlacementAction = z.infer<
+  typeof CharacterPlacementActionSchema
+>;
+
+export const TemplatePlacementSupportSchema = z.enum([
+  "replace",
+  "add",
+  "both",
+]);
+export type TemplatePlacementSupport = z.infer<
+  typeof TemplatePlacementSupportSchema
+>;
+
 export const TargetAspectRatioSchema = z.enum(["4:5", "16:9", "9:16"]);
 export type TargetAspectRatio = z.infer<typeof TargetAspectRatioSchema>;
 

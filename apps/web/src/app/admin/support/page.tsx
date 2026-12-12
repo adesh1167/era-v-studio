@@ -559,7 +559,8 @@ function SupportLookupContent() {
                               </div>
                               <div className="font-mono text-[11px] text-muted">
                                 {job.templateId} &bull; {job.outputType} &bull;{" "}
-                                {job.targetAspectRatio ?? "default"} &bull; slot:{" "}
+                                {job.targetAspectRatio ?? "default"} &bull;{" "}
+                                {job.placementAction ?? "replace"} &bull; slot:{" "}
                                 {job.requestedSlot ?? "auto"}
                                 {job.resolvedSlot
                                   ? ` -> ${job.resolvedSlot}`

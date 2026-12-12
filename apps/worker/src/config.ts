@@ -9,14 +9,28 @@ function parsePort(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
+function parseCacheTtlMs(value: string | undefined, fallback: number): number {
+  const parsed = Number.parseInt(value ?? "", 10);
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.min(3_600_000, Math.max(5_000, parsed));
+}
+
 export const workerConfig = {
   port: parsePort(process.env.PORT, 8080),
   workerSharedSecret: process.env.WORKER_SHARED_SECRET?.trim() || "",
   workerAsyncResponse: process.env.WORKER_ASYNC_RESPONSE !== "false",
   aiMockMode: process.env.AI_MOCK_MODE === "true",
   geminiApiKey: process.env.GEMINI_API_KEY?.trim() || "",
+  geminiAnnotatorModel:
+    process.env.GEMINI_ANNOTATOR_MODEL?.trim() || "gemini-3.8-flash",
   geminiDirectorModel:
     process.env.GEMINI_DIRECTOR_MODEL?.trim() || "gemini-3.5-flash-lite",
+  r2ManifestCacheTtlMs: parseCacheTtlMs(
+    process.env.R2_MANIFEST_CACHE_TTL_MS,
+    300_000
+  ),
   falKey: process.env.FAL_KEY?.trim() || "",
   falImageModel:
     process.env.FAL_IMAGE_MODEL?.trim() || "fal-ai/flux-2-pro/edit",

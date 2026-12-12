@@ -1,11 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import {
+  CharacterPlacementActionSchema,
   CharacterSlotSchema,
   getGenerationCost,
-  getTemplateById,
+  getTemplatePlacementConfig,
   getTemplateTargetAspectRatio,
-  isTemplateDuoCapable,
+  type CharacterPlacementAction,
   type CharacterSlot,
   type OutputType,
 } from "@retro-studio/shared";
@@ -16,6 +17,7 @@ import {
 } from "@/lib/firebase/admin";
 import { getR2PublicUrl, uploadBufferToR2 } from "@/lib/r2";
 import { getSystemRuntimeSettings } from "@/lib/systemSettings";
+import { getDynamicTemplateById } from "@/lib/templateCatalog";
 import {
   dispatchJobToWorker,
   extractDispatchDiagnostics,
@@ -217,8 +219,13 @@ export async function POST(req: NextRequest) {
   const characterSlotRaw = String(
     formData.get("characterSlot") ?? "auto"
   ).trim();
+  const placementActionRaw = String(
+    formData.get("placementAction") ?? ""
+  ).trim();
 
-  const template = getTemplateById(templateId);
+  const template = await getDynamicTemplateById(templateId, {
+    includeNonLive: false,
+  });
   if (!template) {
     return NextResponse.json(
       { error: "Invalid preset template selected." },
@@ -243,10 +250,40 @@ export async function POST(req: NextRequest) {
   }
   const characterSlot: CharacterSlot = slotResult.data;
 
-  const duoCapable = isTemplateDuoCapable(template.id);
+  const duoCapable = Boolean(template.supportsCouplesMode);
   if (characterSlot === "duo_both" && !duoCapable) {
     return NextResponse.json(
       { error: "Couples Mode is not supported for the selected scene." },
+      { status: 400 }
+    );
+  }
+
+  const placementConfig = getTemplatePlacementConfig(template);
+  let placementAction: CharacterPlacementAction = placementConfig.defaultAction;
+  if (placementActionRaw) {
+    const placementParsed =
+      CharacterPlacementActionSchema.safeParse(placementActionRaw);
+    if (!placementParsed.success) {
+      return NextResponse.json(
+        { error: "Invalid character placement mode selected." },
+        { status: 400 }
+      );
+    }
+    placementAction = placementParsed.data;
+  }
+
+  if (placementConfig.support === "add" && placementAction === "replace") {
+    return NextResponse.json(
+      {
+        error:
+          "This scene only supports adding your character alongside the crew.",
+      },
+      { status: 400 }
+    );
+  }
+  if (placementConfig.support === "replace" && placementAction === "add") {
+    return NextResponse.json(
+      { error: "This scene only supports character replacement." },
       { status: 400 }
     );
   }
@@ -291,10 +328,9 @@ export async function POST(req: NextRequest) {
   const couplesExtraCredits =
     characterSlot === "duo_both" ? getCouplesExtraCredits() : 0;
   const requiredCredits = baseCredits + couplesExtraCredits;
-  const targetAspectRatio = getTemplateTargetAspectRatio(
-    template.id,
-    outputType
-  );
+  const targetAspectRatio =
+    template.defaultAspectRatio ??
+    getTemplateTargetAspectRatio(template.id, outputType);
   const jobRef = adminDb.collection("jobs").doc();
   const jobId = jobRef.id;
   const ext = getExtensionForMime(selfie1File.type);
@@ -341,6 +377,7 @@ export async function POST(req: NextRequest) {
         rawImageKey,
         rawImageUrl,
         requestedSlot: characterSlot,
+        placementAction,
         targetAspectRatio,
         ...(rawSelfieKey2 ? { rawSelfieKey2 } : {}),
         ...(rawSelfieUrl2 ? { rawSelfieUrl2 } : {}),

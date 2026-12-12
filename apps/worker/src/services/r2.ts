@@ -1,5 +1,9 @@
 import fs from "node:fs/promises";
-import { PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import {
+  GetObjectCommand,
+  PutObjectCommand,
+  S3Client,
+} from "@aws-sdk/client-s3";
 import { workerConfig } from "../config";
 
 let cachedClient: S3Client | null = null;
@@ -29,6 +33,11 @@ function getR2Client(): S3Client {
     },
   });
   return cachedClient;
+}
+
+export function isR2Configured(): boolean {
+  const { accountId, accessKeyId, secretAccessKey } = workerConfig.r2;
+  return Boolean(accountId && accessKeyId && secretAccessKey);
 }
 
 export function getR2PublicUrl(key: string): string {
@@ -91,4 +100,22 @@ export async function downloadUrlToFile(
   }
   const arrayBuffer = await response.arrayBuffer();
   await fs.writeFile(destPath, Buffer.from(arrayBuffer));
+}
+
+export async function downloadR2ObjectToBuffer(key: string): Promise<Buffer> {
+  const { bucketName } = requireR2Credentials();
+  const cleanKey = key.replace(/^\/+/, "");
+  const response = await getR2Client().send(
+    new GetObjectCommand({
+      Bucket: bucketName,
+      Key: cleanKey,
+    })
+  );
+
+  if (!response.Body) {
+    throw new Error(`Missing object body for R2 key: ${cleanKey}`);
+  }
+
+  const bytes = await response.Body.transformToByteArray();
+  return Buffer.from(bytes);
 }

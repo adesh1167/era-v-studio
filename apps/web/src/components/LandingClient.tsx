@@ -22,7 +22,6 @@ import {
   CREDIT_PACKS,
   GAME_WORLDS,
   GENERATION_COSTS,
-  RETRO_TEMPLATES,
 } from "@retro-studio/shared";
 import { AssetSlot } from "@/components/AssetSlot";
 import {
@@ -36,9 +35,10 @@ import {
 import {
   HERO_ASSETS,
   SHOWCASE_ITEMS,
-  getTemplateAsset,
+  getTemplateAssetForTemplate,
   getWorldAsset,
 } from "@/lib/assets";
+import { useLiveTemplates } from "@/lib/useLiveTemplates";
 
 type HeroPreviewMode = "raw" | "era_v" | "era_vi";
 
@@ -123,6 +123,7 @@ const FAQS = [
 ];
 
 export function LandingClient() {
+  const { templates: liveTemplates } = useLiveTemplates();
   const [previewMode, setPreviewMode] = useState<HeroPreviewMode>("era_v");
   const [notifiedWorlds, setNotifiedWorlds] = useState<Record<string, boolean>>(
     {}
@@ -446,8 +447,8 @@ export function LandingClient() {
           />
 
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
-            {RETRO_TEMPLATES.map((tpl, idx) => {
-              const asset = getTemplateAsset(tpl.assetSlotId);
+            {liveTemplates.map((tpl, idx) => {
+              const asset = getTemplateAssetForTemplate(tpl);
               return (
                 <motion.div
                   key={tpl.id}

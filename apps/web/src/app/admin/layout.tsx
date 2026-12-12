@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import { AdminProvider } from "@/components/admin/AdminContext";
 import { AdminShell } from "@/components/admin/AdminShell";
 
+export const instant = false;
+
 export const metadata: Metadata = {
   title: "Admin Console",
   robots: {

@@ -9,9 +9,9 @@ import {
   ArrowLeft,
   FileClock,
   Headset,
+  Layers,
   Loader2,
   ShieldAlert,
-  ShieldCheck,
   Users,
 } from "lucide-react";
 import { Alert, Badge, ButtonLink, Card } from "@/components/ui";
@@ -143,6 +143,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
       visible: admin.permissions.canManageSupport,
     },
     {
+      href: "/admin/templates",
+      label: "Templates",
+      icon: Layers,
+      visible: admin.permissions.canManageTemplates,
+    },
+    {
       href: "/admin/team",
       label: "Team & Roles",
       icon: Users,
@@ -194,7 +200,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
           >
             {navItems.map((item) => {
               const Icon = item.icon;
-              const active = pathname === item.href;
+              const active =
+                pathname === item.href ||
+                (item.href !== "/admin" &&
+                  Boolean(pathname?.startsWith(`${item.href}/`)));
               return (
                 <Link
                   key={item.href}

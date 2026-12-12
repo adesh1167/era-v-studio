@@ -33,15 +33,15 @@ import {
   Sparkles,
   Trash2,
   Upload,
+  UserPlus,
   Users,
 } from "lucide-react";
 import {
   GAME_WORLDS,
   GENERATION_COSTS,
-  RETRO_TEMPLATES,
   getGenerationCost,
-  getTemplateById,
-  isTemplateDuoCapable,
+  getTemplatePlacementConfig,
+  type CharacterPlacementAction,
   type CharacterSlot,
   type GenerationJob,
   type OutputType,
@@ -58,7 +58,8 @@ import {
   Card,
   buttonStyles,
 } from "@/components/ui";
-import { getTemplateAsset, getWorldAsset } from "@/lib/assets";
+import { getTemplateAssetForTemplate, getWorldAsset } from "@/lib/assets";
+import { useLiveTemplates } from "@/lib/useLiveTemplates";
 import {
   downloadAllJobImages,
   downloadJobZip,
@@ -103,6 +104,14 @@ const CHARACTER_SLOT_OPTIONS: Array<{
   { value: "male_lead", label: "Male Lead" },
   { value: "female_lead", label: "Female Lead" },
   { value: "duo_both", label: "Couples Mode (2 Photos)" },
+];
+
+const ADDITION_SLOT_OPTIONS: Array<{
+  value: CharacterSlot;
+  label: string;
+}> = [
+  { value: "auto", label: "Solo (Add 1 Person)" },
+  { value: "duo_both", label: "Couples Mode (Add 2 — 1 Each Side)" },
 ];
 
 function validateSelfieFile(file: File): string | null {
@@ -153,13 +162,16 @@ export function StudioClient() {
   const fileInput2Id = useId();
   const fileInput2Ref = useRef<HTMLInputElement | null>(null);
 
+  const { templates: liveTemplates, getById: getLiveTemplateById } =
+    useLiveTemplates();
   const requestedTemplateId = searchParams.get("template");
   const initialTemplate =
-    (requestedTemplateId ? getTemplateById(requestedTemplateId) : undefined) ??
-    RETRO_TEMPLATES[0];
+    (requestedTemplateId
+      ? getLiveTemplateById(requestedTemplateId)
+      : undefined) ?? liveTemplates[0];
 
   const [activeStep, setActiveStep] = useState<BriefingStep>(
-    requestedTemplateId && getTemplateById(requestedTemplateId) ? 3 : 2
+    requestedTemplateId && getLiveTemplateById(requestedTemplateId) ? 3 : 2
   );
   const [visitedStep4, setVisitedStep4] = useState(false);
   const [notifiedWorlds, setNotifiedWorlds] = useState<Record<string, boolean>>(
@@ -175,6 +187,10 @@ export function StudioClient() {
   const [isDragging2, setIsDragging2] = useState(false);
 
   const [templateId, setTemplateId] = useState<string>(initialTemplate.id);
+  const [placementAction, setPlacementAction] =
+    useState<CharacterPlacementAction>(
+      () => getTemplatePlacementConfig(initialTemplate).defaultAction
+    );
   const [characterSlot, setCharacterSlot] = useState<CharacterSlot>("auto");
   const [outputType, setOutputType] = useState<OutputType>(
     initialTemplate.recommendedOutput
@@ -302,11 +318,16 @@ export function StudioClient() {
 
   function selectTemplate(nextId: string) {
     setTemplateId(nextId);
-    const tpl = getTemplateById(nextId);
+    const tpl = getLiveTemplateById(nextId);
     if (tpl) {
       setOutputType(tpl.recommendedOutput);
+      const nextPlacement = getTemplatePlacementConfig(tpl);
+      setPlacementAction(nextPlacement.defaultAction);
+      if (nextPlacement.defaultAction === "add" && characterSlot !== "duo_both") {
+        setCharacterSlot("auto");
+      }
     }
-    if (!isTemplateDuoCapable(nextId)) {
+    if (!tpl?.supportsCouplesMode) {
       setCharacterSlot("auto");
     }
   }
@@ -380,7 +401,15 @@ export function StudioClient() {
       return;
     }
 
-    const duoCapable = isTemplateDuoCapable(templateId);
+    const targetTpl = getLiveTemplateById(templateId) ?? liveTemplates[0];
+    const duoCapable = Boolean(targetTpl?.supportsCouplesMode);
+    const targetPlacementCfg = getTemplatePlacementConfig(targetTpl);
+    const resolvedPlacement: CharacterPlacementAction =
+      targetPlacementCfg.support === "add"
+        ? "add"
+        : targetPlacementCfg.support === "replace"
+          ? "replace"
+          : placementAction;
     const couplesActive = duoCapable && characterSlot === "duo_both";
 
     if (!selectedFile) {
@@ -434,7 +463,15 @@ export function StudioClient() {
       }
       body.append("templateId", templateId);
       body.append("outputType", outputType);
-      body.append("characterSlot", duoCapable ? characterSlot : "auto");
+      body.append("placementAction", resolvedPlacement);
+      body.append(
+        "characterSlot",
+        !duoCapable
+          ? "auto"
+          : resolvedPlacement === "add" && characterSlot !== "duo_both"
+            ? "auto"
+            : characterSlot
+      );
 
       const response = await fetch("/api/generate", {
         method: "POST",
@@ -474,17 +511,33 @@ export function StudioClient() {
   const remainingCredits = currentCredits - requiredCredits;
   const hasEnoughCredits = currentCredits >= requiredCredits;
   const selectedTemplate =
-    getTemplateById(templateId) ?? RETRO_TEMPLATES[0];
-  const isDuoCapable = isTemplateDuoCapable(selectedTemplate.id);
+    getLiveTemplateById(templateId) ?? liveTemplates[0];
+  const placementConfig = getTemplatePlacementConfig(selectedTemplate);
+  const effectivePlacementAction: CharacterPlacementAction =
+    placementConfig.support === "add"
+      ? "add"
+      : placementConfig.support === "replace"
+        ? "replace"
+        : placementAction;
+  const isDuoCapable = Boolean(selectedTemplate.supportsCouplesMode);
   const isCouplesMode = isDuoCapable && characterSlot === "duo_both";
   const allUploadsReady =
     Boolean(selectedFile) && (!isCouplesMode || Boolean(selectedFile2));
+  const activeSlotOptions =
+    effectivePlacementAction === "add"
+      ? ADDITION_SLOT_OPTIONS
+      : CHARACTER_SLOT_OPTIONS;
+  const effectiveCharacterSlot: CharacterSlot =
+    effectivePlacementAction === "add" && characterSlot !== "duo_both"
+      ? "auto"
+      : characterSlot;
   const selectedSlotLabel =
-    CHARACTER_SLOT_OPTIONS.find((opt) => opt.value === characterSlot)?.label ??
-    "Auto-Detect";
-  const selectedTemplateAsset = getTemplateAsset(selectedTemplate.assetSlotId);
+    activeSlotOptions.find((opt) => opt.value === effectiveCharacterSlot)
+      ?.label ?? "Auto-Detect";
+  const selectedTemplateAsset = getTemplateAssetForTemplate(selectedTemplate);
   const activeJobTemplate =
-    getTemplateById(activeJob?.templateId ?? templateId) ?? RETRO_TEMPLATES[0];
+    getLiveTemplateById(activeJob?.templateId ?? templateId) ??
+    liveTemplates[0];
 
   if (authLoading) {
     return (
@@ -840,8 +893,8 @@ export function StudioClient() {
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="primary" size="sm">
                     {(
-                      getTemplateById(pendingLaunch.templateId) ??
-                      RETRO_TEMPLATES[0]
+                      getLiveTemplateById(pendingLaunch.templateId) ??
+                      liveTemplates[0]
                     ).name}
                   </Badge>
                   <Badge variant="neutral" size="sm" className="font-semibold">
@@ -1072,7 +1125,7 @@ export function StudioClient() {
                       </h2>
                     </div>
                     <Badge variant="neutral" size="sm">
-                      {RETRO_TEMPLATES.length} SCENES LIVE
+                      {liveTemplates.length} SCENES LIVE
                     </Badge>
                   </div>
 
@@ -1081,9 +1134,9 @@ export function StudioClient() {
                     aria-label="Era V Farewell tribute scene"
                     className="grid gap-4 sm:grid-cols-2"
                   >
-                    {RETRO_TEMPLATES.map((tpl, idx) => {
+                    {liveTemplates.map((tpl, idx) => {
                       const selected = templateId === tpl.id;
-                      const asset = getTemplateAsset(tpl.assetSlotId);
+                      const asset = getTemplateAssetForTemplate(tpl);
 
                       return (
                         <label
@@ -1210,15 +1263,108 @@ export function StudioClient() {
                     ) : null}
                   </div>
 
+                  {placementConfig.support === "both" ? (
+                    <div className="mb-4 rounded-xl border border-white/10 bg-background/70 p-4">
+                      <div className="mb-2.5 flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
+                          <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Scene Integration Mode</span>
+                        </span>
+                        <span className="font-mono text-[10px] text-muted">
+                          ADD OR REPLACE
+                        </span>
+                      </div>
+                      <div
+                        role="radiogroup"
+                        aria-label="Character placement mode"
+                        className="grid gap-2.5 sm:grid-cols-2"
+                      >
+                        {(
+                          [
+                            {
+                              value: "add" as const,
+                              title: "Join Scene (Add Me)",
+                              desc: isCouplesMode
+                                ? "Keep all original characters and add both of you (one on each side)"
+                                : "Keep every original character and add you alongside them",
+                            },
+                            {
+                              value: "replace" as const,
+                              title: "Replace Character",
+                              desc: "Swap your likeness onto an existing lead character in the scene",
+                            },
+                          ] as const
+                        ).map((modeOpt) => {
+                          const active =
+                            effectivePlacementAction === modeOpt.value;
+                          return (
+                            <button
+                              key={modeOpt.value}
+                              type="button"
+                              role="radio"
+                              aria-checked={active}
+                              onClick={() => {
+                                setPlacementAction(modeOpt.value);
+                                if (
+                                  modeOpt.value === "add" &&
+                                  characterSlot !== "duo_both"
+                                ) {
+                                  setCharacterSlot("auto");
+                                }
+                              }}
+                              className={`rounded-xl border p-3 text-left transition ${
+                                active
+                                  ? "border-primary-soft bg-primary/15 text-foreground shadow-sm"
+                                  : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
+                              }`}
+                            >
+                              <div className="font-mono text-xs font-bold tracking-wider text-primary-pale uppercase">
+                                {modeOpt.title}
+                              </div>
+                              <p className="mt-1 text-[11px] leading-snug text-muted">
+                                {modeOpt.desc}
+                              </p>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  ) : placementConfig.support === "add" ? (
+                    <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-primary-soft/30 bg-primary/10 px-4 py-3">
+                      <div className="flex items-center gap-2 text-xs text-primary-pale">
+                        <UserPlus
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <strong>Join Crew Mode:</strong> Every original
+                          character stays in the photo while{" "}
+                          {isCouplesMode
+                            ? "both of you are added on each side."
+                            : "you are added alongside them."}
+                        </span>
+                      </div>
+                      <Badge variant="primary-outline" size="xs">
+                        ADDITION
+                      </Badge>
+                    </div>
+                  ) : null}
+
                   {isDuoCapable ? (
                     <div className="mb-5 rounded-xl border border-white/10 bg-background/70 p-4">
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
                           <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Character Role Assignment</span>
+                          <span>
+                            {effectivePlacementAction === "add"
+                              ? "Party Size (Solo vs. Couples)"
+                              : "Character Role Assignment"}
+                          </span>
                         </span>
                         <span className="font-mono text-[10px] text-muted">
-                          DUO-CAPABLE SCENE
+                          {effectivePlacementAction === "add"
+                            ? "SOLO OR FLANKING DUO"
+                            : "DUO-CAPABLE SCENE"}
                         </span>
                       </div>
                       <div
@@ -1226,8 +1372,9 @@ export function StudioClient() {
                         aria-label="Character slot assignment"
                         className="flex flex-wrap gap-2"
                       >
-                        {CHARACTER_SLOT_OPTIONS.map((option) => {
-                          const active = characterSlot === option.value;
+                        {activeSlotOptions.map((option) => {
+                          const active =
+                            effectiveCharacterSlot === option.value;
                           return (
                             <button
                               key={option.value}
@@ -1298,7 +1445,9 @@ export function StudioClient() {
                         <div className="space-y-4">
                           {isCouplesMode ? (
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-primary uppercase">
-                              Subject 01 // Primary Lead
+                              {effectivePlacementAction === "add"
+                                ? "Subject 01 // Added Left Side"
+                                : "Subject 01 // Primary Lead"}
                             </p>
                           ) : null}
                           <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-primary-soft/40 bg-black shadow-lg">
@@ -1392,7 +1541,9 @@ export function StudioClient() {
                         {previewUrl2 ? (
                           <div className="space-y-4">
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-secondary-light uppercase">
-                              Subject 02 // Partner Lead
+                              {effectivePlacementAction === "add"
+                                ? "Subject 02 // Added Right Side"
+                                : "Subject 02 // Partner Lead"}
                             </p>
                             <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-secondary-soft/40 bg-black shadow-lg">
                               <img
@@ -1688,6 +1839,21 @@ export function StudioClient() {
               </button>
             )}
           </div>
+
+          {placementConfig.support !== "replace" ? (
+            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+              <span className="text-muted">Scene Mode</span>
+              <button
+                type="button"
+                onClick={() => goToStep(3)}
+                className="font-mono font-semibold text-primary-light hover:underline"
+              >
+                {effectivePlacementAction === "add"
+                  ? "JOIN CREW (ADD)"
+                  : "REPLACE LEAD"}
+              </button>
+            </div>
+          ) : null}
 
           {isDuoCapable ? (
             <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">

@@ -99,6 +99,40 @@ function extractVideoUrl(data: unknown): string | null {
   return null;
 }
 
+function enforceFluxEditGuardrails(
+  prompt: string,
+  imageCount: number
+): string {
+  const trimmed = prompt.trim();
+  if (imageCount < 2) {
+    return trimmed;
+  }
+
+  const lower = trimmed.toLowerCase();
+  const hasFullSkinSync =
+    lower.includes("forearm") ||
+    (lower.includes("skin tone") && lower.includes("hand"));
+
+  if (hasFullSkinSync) {
+    return trimmed;
+  }
+
+  const identityRefs =
+    imageCount >= 3 ? "@image2 and @image3" : "@image2";
+  const isAdditionPrompt =
+    lower.includes("adding") ||
+    lower.includes("insert") ||
+    lower.includes("flanking") ||
+    lower.includes("four ") ||
+    lower.includes("five ");
+
+  if (isAdditionPrompt) {
+    return `${trimmed} Keep every original character and background landmark from @image1 100% present and unchanged, using ${identityRefs} strictly for head/facial likeness, hair, and consistent skin tone across every exposed face, neck, forearm, wrist, and hand.`;
+  }
+
+  return `${trimmed} Keep @image1's exact target outfit, all non-target companions, and background architecture unchanged, using ${identityRefs} strictly for head/facial likeness, hair, and consistent skin tone across every exposed face, neck, forearm, wrist, and hand.`;
+}
+
 export class FalImageProvider implements ImageProvider {
   public readonly name: string;
 
@@ -119,17 +153,20 @@ export class FalImageProvider implements ImageProvider {
         ? input.imageUrls
         : [input.referenceImageUrl];
 
+    const finalPrompt = isEditEndpoint
+      ? enforceFluxEditGuardrails(input.prompt, orderedImageUrls.length)
+      : input.prompt;
+
     const payload: Record<string, unknown> = isEditEndpoint
       ? {
           image_urls: orderedImageUrls,
-          prompt: input.prompt,
-          negative_prompt: input.negativePrompt,
+          prompt: finalPrompt,
           seed,
           image_size: imageSize,
         }
       : {
           reference_image_url: orderedImageUrls[0],
-          prompt: input.prompt,
+          prompt: finalPrompt,
           negative_prompt: input.negativePrompt,
           seed,
           image_size: imageSize,

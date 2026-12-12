@@ -98,6 +98,10 @@ export function serializeAdminJob(
       typeof data.resolvedSlot === "string"
         ? (data.resolvedSlot as AdminJobView["resolvedSlot"])
         : undefined,
+    placementAction:
+      data.placementAction === "add" || data.placementAction === "replace"
+        ? data.placementAction
+        : undefined,
     rawSelfieKey2:
       typeof data.rawSelfieKey2 === "string" ? data.rawSelfieKey2 : undefined,
     rawSelfieUrl2,

@@ -2,14 +2,11 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {
-  RETRO_TEMPLATES,
-  getTemplateBaseAnnotation,
-  getTemplateById,
-  getTemplateDestinationAnnotation,
-  getTemplateTargetAspectRatio,
+  getTemplatePlacementConfig,
   type OutputType,
 } from "@retro-studio/shared";
 import { workerConfig } from "../config";
+import { getLiveTemplateContext } from "./manifestCache";
 import {
   FalImageProvider,
   FalVideoProvider,
@@ -94,13 +91,19 @@ export async function processJob(jobId: string): Promise<void> {
     const job = claim.job;
 
     workDir = await fs.mkdtemp(path.join(os.tmpdir(), "retro-job-"));
-    const template = getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
-    const baseAnnotation = getTemplateBaseAnnotation(template.id);
-    const destinationAnnotation = getTemplateDestinationAnnotation(template.id);
+    const liveContext = await getLiveTemplateContext(
+      job.templateId,
+      job.outputType
+    );
+    const template = liveContext.template;
+    const baseAnnotation = liveContext.baseAnnotation;
+    const destinationAnnotation = liveContext.destinationAnnotation;
     const targetAspectRatio =
-      job.targetAspectRatio ??
-      getTemplateTargetAspectRatio(template.id, job.outputType);
+      job.targetAspectRatio ?? liveContext.targetAspectRatio;
     const requestedSlot = job.requestedSlot ?? "auto";
+    const placementAction =
+      job.placementAction ??
+      getTemplatePlacementConfig(template).defaultAction;
     const { imageProvider, videoProvider } = createProviders();
 
     const rawSelfie1Url = job.rawImageUrl || getR2PublicUrl(job.rawImageKey);
@@ -109,7 +112,7 @@ export async function processJob(jobId: string): Promise<void> {
       (job.rawSelfieKey2 ? getR2PublicUrl(job.rawSelfieKey2) : undefined);
 
     console.log(
-      `[pipeline] Starting job ${job.id} (${job.outputType}, aspect=${targetAspectRatio}, slot=${requestedSlot}) via ${imageProvider.name}`
+      `[pipeline] Starting job ${job.id} (${job.outputType}, placement=${placementAction}, aspect=${targetAspectRatio}, slot=${requestedSlot}) via ${imageProvider.name}`
     );
 
     // Step 0: Sharp <= 1 MP prep & Gemini Prompt Director gatekeeper
@@ -162,8 +165,10 @@ export async function processJob(jobId: string): Promise<void> {
       template,
       outputType: job.outputType,
       requestedSlot,
+      placementAction,
       targetAspectRatio,
       baseAnnotation,
+      templateBaseBuffer: liveContext.baseMasterBuffer,
       destinationAnnotation,
       selfie1Buffer: preparedSelfie1Buffer,
       selfie2Buffer: preparedSelfie2Buffer,

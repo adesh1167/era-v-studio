@@ -1,9 +1,11 @@
 import crypto from "node:crypto";
 import "dotenv/config";
 import express, { type Request, type Response } from "express";
-import { SHARED_VERSION } from "@retro-studio/shared";
+import { SHARED_VERSION, TargetAspectRatioSchema } from "@retro-studio/shared";
 import { workerConfig } from "./config";
+import { annotateTemplateFromR2 } from "./services/annotator";
 import { reconcileStaleJobs } from "./services/firebase";
+import { invalidateManifestCache } from "./services/manifestCache";
 import { processJob } from "./services/pipeline";
 
 const app = express();
@@ -69,6 +71,75 @@ app.post("/process-job", async (req: Request, res: Response) => {
     completed: true,
     jobId,
   });
+});
+
+app.post("/admin/annotate-template", async (req: Request, res: Response) => {
+  if (!workerConfig.workerSharedSecret) {
+    res.status(503).json({ error: "WORKER_SHARED_SECRET is not configured." });
+    return;
+  }
+
+  const secretHeader = req.header("x-worker-secret");
+  if (!verifyWorkerSecret(secretHeader, workerConfig.workerSharedSecret)) {
+    res.status(401).json({ error: "Unauthorized worker request." });
+    return;
+  }
+
+  const templateId =
+    typeof req.body?.templateId === "string" ? req.body.templateId.trim() : "";
+  const role =
+    req.body?.role === "base" || req.body?.role === "destination"
+      ? (req.body.role as "base" | "destination")
+      : null;
+  const sourceR2Key =
+    typeof req.body?.sourceR2Key === "string"
+      ? req.body.sourceR2Key.trim()
+      : "";
+  const ratioParsed = TargetAspectRatioSchema.safeParse(
+    req.body?.defaultAspectRatio
+  );
+
+  if (!templateId || !role || !sourceR2Key) {
+    res.status(400).json({
+      error: "templateId, role ('base'|'destination'), and sourceR2Key are required.",
+    });
+    return;
+  }
+
+  try {
+    const result = await annotateTemplateFromR2({
+      templateId,
+      role,
+      sourceR2Key,
+      ...(ratioParsed.success ? { defaultAspectRatio: ratioParsed.data } : {}),
+    });
+    invalidateManifestCache();
+    res.status(200).json(result);
+  } catch (error) {
+    console.error("[worker] Single-template annotation failed:", error);
+    res.status(500).json({
+      error:
+        error instanceof Error
+          ? error.message
+          : "Template annotation failed on worker.",
+    });
+  }
+});
+
+app.post("/admin/cache/invalidate", (req: Request, res: Response) => {
+  if (!workerConfig.workerSharedSecret) {
+    res.status(503).json({ error: "WORKER_SHARED_SECRET is not configured." });
+    return;
+  }
+
+  const secretHeader = req.header("x-worker-secret");
+  if (!verifyWorkerSecret(secretHeader, workerConfig.workerSharedSecret)) {
+    res.status(401).json({ error: "Unauthorized worker request." });
+    return;
+  }
+
+  invalidateManifestCache();
+  res.status(200).json({ invalidated: true });
 });
 
 app.listen(workerConfig.port, "0.0.0.0", () => {

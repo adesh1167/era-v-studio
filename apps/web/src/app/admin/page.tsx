@@ -9,7 +9,6 @@ import {
   PauseCircle,
   RefreshCw,
   ServerCrash,
-  Sparkles,
 } from "lucide-react";
 import type { AdminOverviewData } from "@retro-studio/shared";
 import { Alert, Badge, Button, ButtonLink, Card } from "@/components/ui";

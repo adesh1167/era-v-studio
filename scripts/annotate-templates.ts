@@ -206,17 +206,23 @@ async function prepareCompactWebp(filePath: string): Promise<{
   };
 }
 
-const ANNOTATOR_SYSTEM_PROMPT = `You are a visual scene cataloger for Era V Studio (an original West Coast retro-cinema & multi-world tribute art platform).
+const ANNOTATOR_SYSTEM_PROMPT = `You are a visual scene cataloger for Era V Studio (an original West Coast cinema & multi-world tribute art platform).
 Analyze the provided template image and return a strict JSON description matching the requested schema.
 
 CRITICAL RULES:
-1. ZERO PROHIBITED IP NAMES: Never mention any real-world video game franchise, publisher, studio, fictional city, or trademarked character name. Describe everything purely by visual appearance, clothing, lighting, and setting.
+1. ZERO PROHIBITED IP NAMES: Never mention any real-world video game franchise, publisher, studio, trademarked character name, or trademarked/fictional city name (never transcribe hillside landmark letters verbatim; describe them generically as "white hillside landmark lettering"). Describe everything purely by visual appearance, clothing, lighting, and setting.
 2. SAFE CONTENT HYGIENE: Never emit weapon, crime, robbery, or violence trigger words. If a prop looks questionable, flag complianceFlags.hasVisibleWeapon = true and describe the pose neutrally without naming weapons.
-3. SLOT IDENTIFICATION:
-   - Use mode "solo_swap" for one foreground character, "duo_swap" for two replaceable foreground characters ("male_lead" and "female_lead"), "group_insert" when placing a user into an open foreground spot beside fixed crew members, or "world_destination" for destination scenery with no replaceable foreground character.
-   - For each replaceable slot, describe exact position (e.g. "standing on the left"), clothing, poseAndExpression, visibleSkinAreas (e.g. ["face", "neck", "arms"]), and genderPresentation ("male" | "female" | "neutral").
-4. FIXED ELEMENTS: List background characters, vehicles, skyline landmarks, lighting rigs, and props that image editors must preserve untouched.
-5. COMPLIANCE FLAGS: Report visible logos/text overlays, watermarks, or weapon-like props honestly in complianceFlags so artists can inspect flagged masters.`;
+3. VISUAL STYLE ACCURACY ("photorealistic" vs "stylized_game_art"):
+   - Set style = "photorealistic" whenever the image looks like a real photograph, live-action cinema frame, or hyper-realistic render with natural human skin pores, real fabric weave, and optical lighting.
+   - Set style = "stylized_game_art" ONLY when the image visibly has 2D painted brushwork, cel-shading, or drawn ink outlines.
+4. SLOT & MODE IDENTIFICATION:
+   - "solo_swap": One primary replaceable foreground lead (including 3+ person crew selfies where ONE foreground person holds the camera—set that primary camera-holder as slotId "solo", and list all other crew companions in fixedElements with their exact appearance and clothing!).
+   - "duo_swap": Two replaceable foreground leads ("male_lead" and "female_lead") in a genuine two-lead duo/couple composition. NEVER assign "female_lead" to a male crew companion just to create two slots.
+   - "group_insert": Use ONLY when there is an intentionally empty/open foreground space meant to insert a new person beside fixed crew members without replacing anyone.
+   - "world_destination": Pure destination scenery/environment with no replaceable foreground character.
+   - For each replaceable slot, describe exact position, exact clothing, poseAndExpression (explicitly noting if they wear dark sunglasses!), genderPresentation ("male" | "female" | "neutral"), and EVERY disconnected exposed skin part in visibleSkinAreas (e.g. ["face and ears", "open-collar neck", "extended bottom-left forearm from rolled suit sleeve", "raised ringed hand making shaka/thumbs-up gesture"]).
+5. FIXED ELEMENTS: Explicitly list every non-replaced background/companion character (position, build, hair, outfit, gesture), vehicles, architecture, pools, helicopters, skyline landmarks, and hillside signs that image editors must preserve 100% untouched.
+6. COMPLIANCE FLAGS: Report visible logos/text overlays, watermarks, or weapon-like props honestly in complianceFlags.`;
 
 async function annotateWithGemini(params: {
   ai: GoogleGenAI;
@@ -267,7 +273,12 @@ async function annotateWithGemini(params: {
 }
 
 function createR2Uploader(): {
-  uploadWebp: (key: string, body: Buffer) => Promise<string>;
+  uploadWebp: (
+    key: string,
+    body: Buffer,
+    cacheBustHash?: string
+  ) => Promise<string>;
+  uploadManifest: (manifest: TemplateAnnotationsManifest) => Promise<string>;
 } {
   const accountId = process.env.R2_ACCOUNT_ID?.trim() || "";
   const accessKeyId = process.env.R2_ACCESS_KEY_ID?.trim() || "";
@@ -287,8 +298,18 @@ function createR2Uploader(): {
     credentials: { accessKeyId, secretAccessKey },
   });
 
+  const buildPublicUrl = (key: string, cacheBustHash?: string) => {
+    const cleanKey = key.replace(/^\/+/, "");
+    const base = publicUrl ? `${publicUrl}/${cleanKey}` : `/${cleanKey}`;
+    return cacheBustHash ? `${base}?v=${cacheBustHash.slice(0, 8)}` : base;
+  };
+
   return {
-    async uploadWebp(key: string, body: Buffer): Promise<string> {
+    async uploadWebp(
+      key: string,
+      body: Buffer,
+      cacheBustHash?: string
+    ): Promise<string> {
       await client.send(
         new PutObjectCommand({
           Bucket: bucketName,
@@ -298,8 +319,20 @@ function createR2Uploader(): {
           CacheControl: "public, max-age=31536000, immutable",
         })
       );
-      const cleanKey = key.replace(/^\/+/, "");
-      return publicUrl ? `${publicUrl}/${cleanKey}` : `/${cleanKey}`;
+      return buildPublicUrl(key, cacheBustHash);
+    },
+    async uploadManifest(manifest: TemplateAnnotationsManifest): Promise<string> {
+      const key = "templates/manifest.json";
+      await client.send(
+        new PutObjectCommand({
+          Bucket: bucketName,
+          Key: key,
+          Body: Buffer.from(`${JSON.stringify(manifest, null, 2)}\n`, "utf8"),
+          ContentType: "application/json",
+          CacheControl: "public, max-age=60",
+        })
+      );
+      return buildPublicUrl(key);
     },
   };
 }
@@ -424,7 +457,8 @@ async function main(): Promise<void> {
             const prepared = await prepareCompactWebp(filePath);
             const r2Url = await r2Uploader.uploadWebp(
               `templates/${templateId}/${role}.webp`,
-              prepared.buffer
+              prepared.buffer,
+              sha256
             );
             updatedEntry[role] = { ...existingRole, r2Url };
             syncedR2Count++;
@@ -444,7 +478,8 @@ async function main(): Promise<void> {
             const prepared = await prepareCompactWebp(filePath);
             const r2Url = await r2Uploader.uploadWebp(
               `templates/${templateId}/${role}.webp`,
-              prepared.buffer
+              prepared.buffer,
+              sha256
             );
             updatedEntry[role] = { ...existingRole, r2Url };
             syncedR2Count++;
@@ -494,7 +529,8 @@ async function main(): Promise<void> {
       if (r2Uploader) {
         r2Url = await r2Uploader.uploadWebp(
           `templates/${templateId}/${role}.webp`,
-          prepared.buffer
+          prepared.buffer,
+          sha256
         );
         syncedR2Count++;
         console.log(`[R2-SYNC] ${templateId}/${role} -> ${r2Url}`);
@@ -535,6 +571,11 @@ async function main(): Promise<void> {
     `${JSON.stringify(manifest, null, 2)}\n`,
     "utf8"
   );
+
+  if (r2Uploader) {
+    const manifestUrl = await r2Uploader.uploadManifest(manifest);
+    console.log(`[R2-SYNC] Uploaded manifest -> ${manifestUrl}`);
+  }
 
   console.log(
     `[annotate] Wrote ${path.relative(ROOT_DIR, MANIFEST_PATH)} (annotated=${annotatedCount}, unchanged=${skippedUnchanged}, locked=${skippedLocked}, r2Synced=${syncedR2Count}).`

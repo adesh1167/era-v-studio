@@ -47,7 +47,11 @@ export function AdminProvider({ children }: { children: ReactNode }) {
 
       const headers = new Headers(init?.headers);
       headers.set("Authorization", `Bearer ${token}`);
-      if (init?.body && !headers.has("Content-Type")) {
+      if (
+        init?.body &&
+        !(init.body instanceof FormData) &&
+        !headers.has("Content-Type")
+      ) {
         headers.set("Content-Type", "application/json");
       }
 

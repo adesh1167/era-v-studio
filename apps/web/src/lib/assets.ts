@@ -1,3 +1,5 @@
+import type { RetroTemplate } from "@retro-studio/shared";
+
 export interface AssetSlotEntry {
   id: string;
   imageSrc?: string;
@@ -263,6 +265,24 @@ export function getTemplateAsset(assetSlotId: string): AssetSlotEntry {
       slotTag: assetSlotId.toUpperCase(),
     }
   );
+}
+
+export function getTemplateAssetForTemplate(
+  template: RetroTemplate
+): AssetSlotEntry {
+  const base = getTemplateAsset(template.assetSlotId);
+  return {
+    ...base,
+    ...(template.previewImageUrl
+      ? { imageSrc: template.previewImageUrl }
+      : {}),
+    ...(template.previewVideoUrl
+      ? { videoSrc: template.previewVideoUrl }
+      : {}),
+    ...(template.defaultAspectRatio
+      ? { aspectRatio: template.defaultAspectRatio }
+      : {}),
+  };
 }
 
 export function getWorldAsset(assetSlotId: string): AssetSlotEntry {

@@ -1,9 +1,11 @@
 import {
   TemplateAnnotationsManifestSchema,
+  type CharacterPlacementAction,
   type TargetAspectRatio,
   type TemplateAnnotationEntry,
   type TemplateAnnotationsManifest,
   type TemplateAssetAnnotation,
+  type TemplatePlacementSupport,
 } from "./annotations";
 import rawAnnotationsManifest from "./generated/template-annotations.json";
 import type { GameWorld, OutputType, RetroTemplate } from "./types";
@@ -73,6 +75,8 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     formatTag: "Selfie Flagship",
     recommendedOutput: "selfie_pack",
     supportsCouplesMode: true,
+    placementSupport: "both",
+    defaultPlacementAction: "add",
     assetSlotId: "farewell-trio",
     gradientFrom: "#F59E0B",
     gradientTo: "#B45309",
@@ -97,6 +101,8 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     formatTag: "Video Transition",
     recommendedOutput: "video_10s",
     supportsCouplesMode: true,
+    placementSupport: "both",
+    defaultPlacementAction: "add",
     assetSlotId: "era-transition",
     gradientFrom: "#F59E0B",
     gradientTo: "#F43F5E",
@@ -203,11 +209,11 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
 ];
 
 const SELFIE_PACK_VARIATIONS = [
-  "hero front-facing three-quarter loading screen angle, confident farewell expression",
-  "dramatic low-angle power shot looking upward toward the sun-bleached amber horizon",
-  "candid over-the-shoulder glance with strong golden-hour and coral dusk rim lighting",
-  "medium close-up character portrait with crisp hand-inked contours and shallow depth of field",
-  "cinematic wide-frame environmental shot showcasing full outfit, crew backdrop, and skyline",
+  "crisp natural daylight framing preserving the full scene composition, clear uncovered eyes, and confident warm smile",
+  "warm California golden-hour sunset lighting with glowing amber rim highlights and joyful celebratory grin across the full scene",
+  "bright West Coast afternoon sunlight with cool confident attitude and sleek lightly-tinted translucent aviator glasses showing the eyes clearly",
+  "vibrant coastal magic-hour twilight lighting with warm glowing terrace and skyline lights under a coral-amber dusk sky",
+  "punchy 35mm analog cinema film color grade showcasing full outfit, untouched companions, and grounded skyline landmarks",
 ];
 
 const parsedAnnotations = TemplateAnnotationsManifestSchema.safeParse(
@@ -280,20 +286,62 @@ export function getTemplateTargetAspectRatio(
   return "4:5";
 }
 
+function resolvePlacementFields(
+  tpl: Pick<
+    RetroTemplate,
+    "placementSupport" | "defaultPlacementAction"
+  >,
+  annotations?: TemplateAnnotationEntry
+): {
+  placementSupport: TemplatePlacementSupport;
+  defaultPlacementAction: CharacterPlacementAction;
+} {
+  const inferredSupport: TemplatePlacementSupport =
+    tpl.placementSupport ??
+    (annotations?.base?.mode === "group_insert" ? "add" : "replace");
+
+  const defaultPlacementAction: CharacterPlacementAction =
+    inferredSupport === "add"
+      ? "add"
+      : inferredSupport === "replace"
+        ? "replace"
+        : tpl.defaultPlacementAction ?? "add";
+
+  return {
+    placementSupport: inferredSupport,
+    defaultPlacementAction,
+  };
+}
+
+export function getTemplatePlacementConfig(
+  template: Pick<
+    RetroTemplate,
+    "placementSupport" | "defaultPlacementAction" | "annotations"
+  >
+): {
+  support: TemplatePlacementSupport;
+  defaultAction: CharacterPlacementAction;
+} {
+  const resolved = resolvePlacementFields(template, template.annotations);
+  return {
+    support: resolved.placementSupport,
+    defaultAction: resolved.defaultPlacementAction,
+  };
+}
+
 function mergeTemplateWithAnnotations(template: RetroTemplate): RetroTemplate {
   const annotations = getTemplateAnnotations(template.id);
   const base = annotations?.base;
   const duoCapable = isTemplateDuoCapable(template.id);
-
-  if (!annotations && !duoCapable) {
-    return template;
-  }
+  const placement = resolvePlacementFields(template, annotations);
 
   return {
     ...template,
     defaultAspectRatio: base?.aspectRatio ?? template.defaultAspectRatio,
     supportsCouplesMode: duoCapable || template.supportsCouplesMode,
-    annotations,
+    placementSupport: placement.placementSupport,
+    defaultPlacementAction: placement.defaultPlacementAction,
+    ...(annotations ? { annotations } : {}),
   };
 }
 
@@ -304,6 +352,130 @@ export function getTemplatesWithAnnotations(): RetroTemplate[] {
 export function getTemplateById(templateId: string): RetroTemplate | undefined {
   const template = RETRO_TEMPLATES.find((item) => item.id === templateId);
   return template ? mergeTemplateWithAnnotations(template) : undefined;
+}
+
+function isEntryDuoCapable(
+  entry: TemplateAnnotationEntry | undefined,
+  fallbackFlag?: boolean
+): boolean {
+  const base = entry?.base;
+  if (base) {
+    if (base.mode === "duo_swap") {
+      return true;
+    }
+    const slotIds = new Set(base.replaceableSlots.map((slot) => slot.slotId));
+    return slotIds.has("male_lead") && slotIds.has("female_lead");
+  }
+  return Boolean(fallbackFlag);
+}
+
+/**
+ * Pure runtime catalog merger combining built-in RETRO_TEMPLATES, Firestore CMS overrides
+ * (including newly created templates), and a live R2/bundled TemplateAnnotationsManifest.
+ */
+export function mergeDynamicTemplates(
+  baseList: RetroTemplate[],
+  overrides: Record<string, Partial<RetroTemplate> & { id: string }>,
+  manifest: TemplateAnnotationsManifest,
+  opts?: { includeNonLive?: boolean }
+): RetroTemplate[] {
+  const includeNonLive = Boolean(opts?.includeNonLive);
+  const byId = new Map<string, RetroTemplate>();
+
+  baseList.forEach((tpl, idx) => {
+    byId.set(tpl.id, {
+      ...tpl,
+      status: tpl.status ?? "live",
+      sortOrder: tpl.sortOrder ?? idx * 10,
+    });
+  });
+
+  for (const [id, override] of Object.entries(overrides)) {
+    const existing = byId.get(id);
+    if (existing) {
+      byId.set(id, {
+        ...existing,
+        ...override,
+        id,
+      });
+    } else if (
+      override.name &&
+      override.worldId &&
+      override.imagePrompt &&
+      override.videoMotionPrompt
+    ) {
+      byId.set(id, {
+        id,
+        worldId: override.worldId,
+        name: override.name,
+        tagline: override.tagline ?? "",
+        description: override.description ?? "",
+        category: override.category ?? "squad",
+        badge: override.badge ?? "New Scene",
+        eraTag: override.eraTag ?? "CHAPTER V",
+        formatTag: override.formatTag ?? "Selfie & Video",
+        recommendedOutput: override.recommendedOutput ?? "selfie_pack",
+        assetSlotId: override.assetSlotId ?? id,
+        gradientFrom: override.gradientFrom ?? "#F59E0B",
+        gradientTo: override.gradientTo ?? "#F43F5E",
+        accentHex: override.accentHex ?? "#F59E0B",
+        imagePrompt: override.imagePrompt,
+        videoMotionPrompt: override.videoMotionPrompt,
+        negativePrompt:
+          override.negativePrompt ??
+          "blurry, distorted face, extra limbs, watermark, text, logo",
+        defaultAspectRatio: override.defaultAspectRatio,
+        supportsCouplesMode: override.supportsCouplesMode,
+        placementSupport: override.placementSupport,
+        defaultPlacementAction: override.defaultPlacementAction,
+        status: override.status ?? "draft",
+        sortOrder: override.sortOrder ?? 1000,
+        previewImageUrl: override.previewImageUrl ?? null,
+        previewVideoUrl: override.previewVideoUrl ?? null,
+        updatedAt: override.updatedAt,
+      });
+    }
+  }
+
+  const merged: RetroTemplate[] = [];
+  for (const tpl of byId.values()) {
+    const status = tpl.status ?? "live";
+    if (!includeNonLive && status !== "live") {
+      continue;
+    }
+
+    const annotations =
+      manifest.templates[tpl.id] ?? getTemplateAnnotations(tpl.id);
+    const base = annotations?.base;
+    const explicitCouplesOverride = overrides[tpl.id]?.supportsCouplesMode;
+    const duoCapable = isEntryDuoCapable(annotations, tpl.supportsCouplesMode);
+    const resolvedCouplesMode =
+      typeof explicitCouplesOverride === "boolean"
+        ? explicitCouplesOverride
+        : duoCapable || Boolean(tpl.supportsCouplesMode);
+    const placement = resolvePlacementFields(tpl, annotations);
+
+    merged.push({
+      ...tpl,
+      status,
+      defaultAspectRatio: base?.aspectRatio ?? tpl.defaultAspectRatio,
+      supportsCouplesMode: resolvedCouplesMode,
+      placementSupport: placement.placementSupport,
+      defaultPlacementAction: placement.defaultPlacementAction,
+      ...(annotations ? { annotations } : {}),
+    });
+  }
+
+  merged.sort((a, b) => {
+    const orderA = a.sortOrder ?? 9999;
+    const orderB = b.sortOrder ?? 9999;
+    if (orderA !== orderB) {
+      return orderA - orderB;
+    }
+    return a.name.localeCompare(b.name);
+  });
+
+  return merged;
 }
 
 export function buildImagePrompt(

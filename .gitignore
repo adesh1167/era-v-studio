@@ -41,3 +41,6 @@ assets/templates/*
 
 # PHP / Composer (hostinger-mailer)
 services/hostinger-mailer/vendor/
+
+# Sample files
+generated-samples

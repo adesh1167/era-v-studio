@@ -247,7 +247,9 @@ export default function AdminJobsQueuePage() {
                         {job.templateId}
                       </div>
                       <div className="font-mono text-[11px] text-muted">
-                        {job.outputType} &bull; {job.requestedSlot ?? "auto"}
+                        {job.outputType} &bull;{" "}
+                        {job.placementAction ?? "replace"} &bull;{" "}
+                        {job.requestedSlot ?? "auto"}
                         {job.resolvedSlot ? ` -> ${job.resolvedSlot}` : ""}
                       </div>
                     </td>

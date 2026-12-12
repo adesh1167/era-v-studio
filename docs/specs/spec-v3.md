@@ -1,7 +1,7 @@
 # Upgrade Specification (v3.0): Era V Studio — Admin Dashboard, RBAC Support Ops & Dynamic Template CMS
 
 **Version:** 3.0 (Builds on `docs/specs/spec-v1.md` and `docs/specs/spec-v2.md`)  
-**Status:** Draft / Ready for Phased Implementation  
+**Status:** Implemented (Phase 1 & Phase 2)  
 **Scope:** Adds a secure, role-based `/admin` dashboard split cleanly into **two independently shippable phases**:
 - **Phase 1 (Launch / Day 1 — Support, Ops & RBAC MVP):** Firebase Custom Claims authentication, 3-tier RBAC, admin appointment/revocation, immutable audit logging, unified customer support lookup (users, credits, jobs, transactions), 1-click refunds/retries, stuck-job recovery, and emergency kill switches.
 - **Phase 2 (Growth — Dynamic Template CMS & R2 Annotation Pipeline):** Zero-rebuild template & image management via Cloudflare R2 + Firestore, 1-click single-template Gemini Vision annotation via the Cloud Run Worker, manual Zod-validated annotation editing with `"locked": true` protection, and live R2 `templates/manifest.json` consumption with bundled fallback.
