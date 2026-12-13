@@ -122,6 +122,7 @@ export interface GenerationJob {
   requestedSlot?: CharacterSlot;
   resolvedSlot?: ResolvedCharacterSlot;
   placementAction?: CharacterPlacementAction;
+  selectedFaceIds?: string[];
   rawSelfieKey2?: string;
   rawSelfieUrl2?: string;
   targetAspectRatio?: TargetAspectRatio;

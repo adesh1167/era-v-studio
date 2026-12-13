@@ -1,4 +1,7 @@
-import type { TargetAspectRatio } from "@retro-studio/shared";
+import type {
+  CharacterPlacementAction,
+  TargetAspectRatio,
+} from "@retro-studio/shared";
 
 export interface ImageGenerationInput {
   referenceImageUrl: string;
@@ -8,16 +11,45 @@ export interface ImageGenerationInput {
   variationIndex: number;
   seed?: number;
   targetAspectRatio?: TargetAspectRatio;
+  placementAction?: CharacterPlacementAction;
+  expectedTotalPeople?: number;
+  frozenCastCount?: number;
   workDir: string;
   gradientFrom: string;
   gradientTo: string;
   accentHex: string;
 }
 
+export interface ImageGenerationDebugMetadata {
+  provider: string;
+  model: string;
+  directorPrompt: string;
+  finalPrompt: string;
+  guardrailApplied: boolean;
+  requestPayload: Record<string, unknown>;
+  falRequestId?: string | null;
+  rawResponse?: unknown;
+  latencyMs: number;
+}
+
+export interface VideoGenerationDebugMetadata {
+  provider: string;
+  model: string;
+  requestPayload: Record<string, unknown>;
+  falRequestId?: string | null;
+  rawResponse?: unknown;
+  latencyMs: number;
+}
+
+export interface ProviderErrorWithDebug extends Error {
+  providerDebug?: ImageGenerationDebugMetadata | VideoGenerationDebugMetadata;
+}
+
 export interface ImageGenerationResult {
   localFilePath?: string;
   remoteUrl?: string;
   contentType: string;
+  debug?: ImageGenerationDebugMetadata;
 }
 
 export interface VideoGenerationInput {
@@ -38,6 +70,7 @@ export interface VideoGenerationResult {
   localFilePath?: string;
   remoteUrl?: string;
   contentType: string;
+  debug?: VideoGenerationDebugMetadata;
 }
 
 export interface ImageProvider {

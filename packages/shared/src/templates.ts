@@ -257,6 +257,9 @@ export function isTemplateDuoCapable(templateId: string): boolean {
     if (base.mode === "duo_swap") {
       return true;
     }
+    if ((base.detectedFaces?.length ?? 0) >= 2) {
+      return true;
+    }
     const slotIds = new Set(base.replaceableSlots.map((slot) => slot.slotId));
     return slotIds.has("male_lead") && slotIds.has("female_lead");
   }
@@ -361,6 +364,9 @@ function isEntryDuoCapable(
   const base = entry?.base;
   if (base) {
     if (base.mode === "duo_swap") {
+      return true;
+    }
+    if ((base.detectedFaces?.length ?? 0) >= 2) {
       return true;
     }
     const slotIds = new Set(base.replaceableSlots.map((slot) => slot.slotId));

@@ -102,6 +102,9 @@ export function serializeAdminJob(
       data.placementAction === "add" || data.placementAction === "replace"
         ? data.placementAction
         : undefined,
+    selectedFaceIds: Array.isArray(data.selectedFaceIds)
+      ? data.selectedFaceIds.map((id) => String(id))
+      : undefined,
     rawSelfieKey2:
       typeof data.rawSelfieKey2 === "string" ? data.rawSelfieKey2 : undefined,
     rawSelfieUrl2,

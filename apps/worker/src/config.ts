@@ -60,4 +60,5 @@ export const workerConfig = {
   },
   retroAudioUrl: process.env.RETRO_AUDIO_URL?.trim() || "",
   enablePreviewWatermark: process.env.ENABLE_PREVIEW_WATERMARK === "true",
+  enableDebugTraces: process.env.ENABLE_DEBUG_TRACES !== "false",
 };

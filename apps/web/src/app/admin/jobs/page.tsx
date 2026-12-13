@@ -1,11 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, RotateCcw, Search, Undo2 } from "lucide-react";
+import { Bug, RefreshCw, RotateCcw, Search, Undo2 } from "lucide-react";
 import type { AdminJobView } from "@retro-studio/shared";
 import { Alert, Badge, Button, ButtonLink, Card } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
+import { JobDebugModal } from "@/components/admin/JobDebugModal";
 import { formatJobDate } from "@/lib/jobs";
 
 type JobFilter =
@@ -45,6 +46,7 @@ export default function AdminJobsQueuePage() {
   } | null>(null);
   const [actionReason, setActionReason] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [debugJobId, setDebugJobId] = useState<string | null>(null);
 
   const loadJobs = useCallback(
     async (activeFilter: JobFilter) => {
@@ -297,6 +299,14 @@ export default function AdminJobsQueuePage() {
                           <Search className="h-3 w-3" aria-hidden="true" />
                           <span>Inspect</span>
                         </ButtonLink>
+                        <Button
+                          variant="secondary"
+                          size="xs"
+                          onClick={() => setDebugJobId(job.id)}
+                        >
+                          <Bug className="h-3 w-3" aria-hidden="true" />
+                          <span>Debug</span>
+                        </Button>
                         {!job.refunded && job.creditsCharged > 0 ? (
                           <Button
                             variant="accent-outline"
@@ -395,6 +405,11 @@ export default function AdminJobsQueuePage() {
           </div>
         ) : null}
       </AdminDialog>
+
+      <JobDebugModal
+        jobId={debugJobId}
+        onClose={() => setDebugJobId(null)}
+      />
     </div>
   );
 }

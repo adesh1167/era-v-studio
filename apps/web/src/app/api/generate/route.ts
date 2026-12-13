@@ -3,11 +3,13 @@ import { FieldValue } from "firebase-admin/firestore";
 import {
   CharacterPlacementActionSchema,
   CharacterSlotSchema,
+  SHARED_VERSION,
   getGenerationCost,
   getTemplatePlacementConfig,
   getTemplateTargetAspectRatio,
   type CharacterPlacementAction,
   type CharacterSlot,
+  type JobDebugTrace,
   type OutputType,
 } from "@retro-studio/shared";
 import {
@@ -222,6 +224,7 @@ export async function POST(req: NextRequest) {
   const placementActionRaw = String(
     formData.get("placementAction") ?? ""
   ).trim();
+  const selectedFaceIdsRaw = formData.get("selectedFaceIds");
 
   const template = await getDynamicTemplateById(templateId, {
     includeNonLive: false,
@@ -286,6 +289,66 @@ export async function POST(req: NextRequest) {
       { error: "This scene only supports character replacement." },
       { status: 400 }
     );
+  }
+
+  let selectedFaceIds: string[] = [];
+  if (typeof selectedFaceIdsRaw === "string" && selectedFaceIdsRaw.trim()) {
+    let parsedIds: unknown;
+    try {
+      parsedIds = JSON.parse(selectedFaceIdsRaw);
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid selectedFaceIds payload." },
+        { status: 400 }
+      );
+    }
+    if (
+      !Array.isArray(parsedIds) ||
+      parsedIds.some((id) => typeof id !== "string" || !id.trim())
+    ) {
+      return NextResponse.json(
+        { error: "selectedFaceIds must be an array of face IDs." },
+        { status: 400 }
+      );
+    }
+    selectedFaceIds = Array.from(
+      new Set(parsedIds.map((id) => id.trim()))
+    );
+  }
+
+  if (placementAction === "replace") {
+    const detectedFaces = template.annotations?.base?.detectedFaces ?? [];
+    if (detectedFaces.length > 0) {
+      if (characterSlot === "duo_both" && detectedFaces.length < 2) {
+        return NextResponse.json(
+          {
+            error:
+              "Couples Mode replacement requires at least 2 detected faces in this scene.",
+          },
+          { status: 400 }
+        );
+      }
+
+      const validFaceIds = new Set(detectedFaces.map((face) => face.faceId));
+      if (selectedFaceIds.some((id) => !validFaceIds.has(id))) {
+        return NextResponse.json(
+          { error: "One or more selected face IDs are not valid for this scene." },
+          { status: 400 }
+        );
+      }
+
+      const maxSelectable = characterSlot === "duo_both" ? 2 : 1;
+      if (selectedFaceIds.length > maxSelectable) {
+        return NextResponse.json(
+          {
+            error: `Too many faces selected (${selectedFaceIds.length}; maximum is ${maxSelectable}).`,
+          },
+          { status: 400 }
+        );
+      }
+    }
+  } else {
+    selectedFaceIds = [];
   }
 
   const selfie1Check = await validateUploadedSelfie(file, "Selfie");
@@ -378,6 +441,7 @@ export async function POST(req: NextRequest) {
         rawImageUrl,
         requestedSlot: characterSlot,
         placementAction,
+        ...(selectedFaceIds.length > 0 ? { selectedFaceIds } : {}),
         targetAspectRatio,
         ...(rawSelfieKey2 ? { rawSelfieKey2 } : {}),
         ...(rawSelfieUrl2 ? { rawSelfieUrl2 } : {}),
@@ -425,11 +489,109 @@ export async function POST(req: NextRequest) {
 
     await dispatchJobToWorker(workerUrl, workerSecret, jobId);
   } catch (dispatchError) {
+    const dispatchDiagnostics = extractDispatchDiagnostics(dispatchError);
     console.error("Rolling back job after worker dispatch error:", {
       jobId,
       workerUrl,
-      ...extractDispatchDiagnostics(dispatchError),
+      ...dispatchDiagnostics,
     });
+
+    try {
+      const nowIso = new Date().toISOString();
+      const { annotations: _omitAnnotations, ...templateSnapshot } = template;
+      void _omitAnnotations;
+      const errObj =
+        dispatchError instanceof Error
+          ? {
+              name: dispatchError.name,
+              message: dispatchError.message,
+              ...(dispatchError.stack ? { stack: dispatchError.stack } : {}),
+            }
+          : {
+              name: "DispatchError",
+              message: String(dispatchError),
+            };
+      const dispatchTrace: JobDebugTrace = {
+        jobId,
+        runId: `dispatch_${Date.now()}`,
+        attemptNumber: 1,
+        userId: decoded.uid,
+        userEmail: decoded.email ?? "",
+        templateId: template.id,
+        outputType,
+        status: "dispatch_failed",
+        currentStage: "worker_dispatch",
+        failedStage: "worker_dispatch",
+        startedAt: nowIso,
+        updatedAt: nowIso,
+        runtimeConfig: {
+          aiMockMode: false,
+          geminiDirectorModel: "",
+          falImageModel: "",
+          falVideoModel: "",
+          falVideoResolution: "",
+          enablePreviewWatermark: false,
+          hasRetroAudioUrl: false,
+          sharedVersion: SHARED_VERSION,
+        },
+        jobSnapshot: {
+          id: jobId,
+          userId: decoded.uid,
+          userEmail: decoded.email ?? "",
+          templateId: template.id,
+          outputType,
+          creditsCharged: requiredCredits,
+          rawImageKey,
+          rawImageUrl,
+          requestedSlot: characterSlot,
+          placementAction,
+          ...(selectedFaceIds.length > 0 ? { selectedFaceIds } : {}),
+          targetAspectRatio,
+          ...(rawSelfieKey2 ? { rawSelfieKey2 } : {}),
+          ...(rawSelfieUrl2 ? { rawSelfieUrl2 } : {}),
+        },
+        templateSnapshot: JSON.parse(JSON.stringify(templateSnapshot)) as Record<
+          string,
+          unknown
+        >,
+        annotationsSnapshot: {
+          base: template.annotations?.base ?? null,
+          destination: template.annotations?.destination ?? null,
+        },
+        imagePrep: [],
+        imageGeneration: [],
+        videoGeneration: [],
+        outputs: { outputUrls: [] },
+        dispatchDiagnostics: JSON.parse(
+          JSON.stringify(dispatchDiagnostics)
+        ) as Record<string, unknown>,
+        refundResult: {
+          refunded: true,
+          creditsRefunded: requiredCredits,
+        },
+        error: errObj,
+        events: [
+          {
+            stage: "worker_dispatch",
+            status: "failed",
+            timestamp: nowIso,
+            details: JSON.parse(
+              JSON.stringify(dispatchDiagnostics)
+            ) as Record<string, unknown>,
+          },
+        ],
+      };
+
+      await adminDb
+        .collection("debug_job_traces")
+        .doc(jobId)
+        .set(dispatchTrace);
+    } catch (traceErr) {
+      console.warn(
+        `[generate] Failed to write dispatch failure debug trace for ${jobId}:`,
+        traceErr
+      );
+    }
 
     try {
       await refundFailedDispatch(

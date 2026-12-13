@@ -3,6 +3,7 @@
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  Bug,
   CheckCircle2,
   Coins,
   Eye,
@@ -23,6 +24,7 @@ import type {
 import { Alert, Badge, Button, Card } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
+import { JobDebugModal } from "@/components/admin/JobDebugModal";
 import { formatJobDate } from "@/lib/jobs";
 
 type DrawerTab = "jobs" | "transactions" | "audit";
@@ -68,6 +70,7 @@ function SupportLookupContent() {
   const [jobActionReason, setJobActionReason] = useState("");
   const [submittingJobAction, setSubmittingJobAction] = useState(false);
   const [reverifyingTxId, setReverifyingTxId] = useState<string | null>(null);
+  const [debugJobId, setDebugJobId] = useState<string | null>(null);
 
   const loadCustomerDetail = useCallback(
     async (uid: string) => {
@@ -571,6 +574,17 @@ function SupportLookupContent() {
                             </div>
 
                             <div className="flex flex-wrap gap-1.5">
+                              <Button
+                                variant="secondary"
+                                size="xs"
+                                onClick={() => setDebugJobId(job.id)}
+                              >
+                                <Bug
+                                  className="h-3 w-3"
+                                  aria-hidden="true"
+                                />
+                                <span>Debug</span>
+                              </Button>
                               {!job.refunded && job.creditsCharged > 0 ? (
                                 <Button
                                   variant="accent-outline"
@@ -1018,6 +1032,11 @@ function SupportLookupContent() {
           </div>
         ) : null}
       </AdminDialog>
+
+      <JobDebugModal
+        jobId={debugJobId}
+        onClose={() => setDebugJobId(null)}
+      />
     </div>
   );
 }

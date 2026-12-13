@@ -55,6 +55,77 @@ export const ReplaceableSlotIdSchema = z.enum([
 ]);
 export type ReplaceableSlotId = z.infer<typeof ReplaceableSlotIdSchema>;
 
+export const FaceBoundingBoxSchema = z.object({
+  ymin: z.number().min(0).max(1000),
+  xmin: z.number().min(0).max(1000),
+  ymax: z.number().min(0).max(1000),
+  xmax: z.number().min(0).max(1000),
+});
+export type FaceBoundingBox = z.infer<typeof FaceBoundingBoxSchema>;
+
+export const DetectedFaceAnnotationSchema = z.object({
+  faceId: z.string(),
+  label: z.string(),
+  position: z.string(),
+  clothing: z.string(),
+  poseAndExpression: z.string(),
+  visibleSkinAreas: z.array(z.string()),
+  genderPresentation: z.enum(["male", "female", "neutral"]),
+  box: FaceBoundingBoxSchema,
+});
+export type DetectedFaceAnnotation = z.infer<
+  typeof DetectedFaceAnnotationSchema
+>;
+
+export function sanitizeDetectedFaces(
+  faces: DetectedFaceAnnotation[] | undefined
+): DetectedFaceAnnotation[] {
+  if (!faces || faces.length === 0) {
+    return [];
+  }
+
+  const clamp = (value: number) =>
+    Math.min(1000, Math.max(0, Math.round(value)));
+
+  const normalized = faces
+    .map((face) => {
+      const ymin = clamp(face.box.ymin);
+      const xmin = clamp(face.box.xmin);
+      const ymax = clamp(face.box.ymax);
+      const xmax = clamp(face.box.xmax);
+      return {
+        ...face,
+        faceId: face.faceId.trim(),
+        label: face.label.trim(),
+        position: face.position.trim(),
+        clothing: face.clothing.trim(),
+        poseAndExpression: face.poseAndExpression.trim(),
+        box: { ymin, xmin, ymax, xmax },
+      };
+    })
+    .filter((face) => face.box.ymin < face.box.ymax && face.box.xmin < face.box.xmax);
+
+  normalized.sort((a, b) => a.box.xmin - b.box.xmin || a.box.ymin - b.box.ymin);
+
+  const seenIds = new Set<string>();
+  return normalized.map((face, index) => {
+    const candidate = face.faceId || `face_${index + 1}`;
+    let uniqueId = candidate;
+    if (seenIds.has(uniqueId)) {
+      let counter = index + 1;
+      while (seenIds.has(`face_${counter}`)) {
+        counter++;
+      }
+      uniqueId = `face_${counter}`;
+    }
+    seenIds.add(uniqueId);
+    return {
+      ...face,
+      faceId: uniqueId,
+    };
+  });
+}
+
 export const ReplaceableSlotAnnotationSchema = z.object({
   slotId: ReplaceableSlotIdSchema,
   position: z.string(),
@@ -83,6 +154,7 @@ export const GeminiAnnotationPayloadSchema = z.object({
   style: TemplateStyleSchema,
   lightingAndPalette: z.string(),
   replaceableSlots: z.array(ReplaceableSlotAnnotationSchema),
+  detectedFaces: z.array(DetectedFaceAnnotationSchema).optional(),
   fixedElements: z.array(z.string()),
   sceneSummary: z.string(),
   complianceFlags: ComplianceFlagsSchema,

@@ -40,8 +40,13 @@ function Parse-DotEnv {
     $key = $line.Substring(0, $eqIndex).Trim()
     $val = $line.Substring($eqIndex + 1).Trim()
     if ($val.Length -ge 2) {
-      $first = $val[0]; $last = $val[$val.Length - 1]
-      if (($first -eq '"' -and $last -eq '"') -or ($first -eq "'" -and $last -eq "'")) {
+      $first = $val[0]
+      $last = $val[$val.Length - 1]
+      if ($first -eq '"' -and $last -eq '"') {
+        $val = $val.Substring(1, $val.Length - 2)
+        # Expand escaped newlines/returns in double-quoted values (e.g. FIREBASE_PRIVATE_KEY)
+        $val = $val.Replace('\r\n', "`n").Replace('\n', "`n")
+      } elseif ($first -eq "'" -and $last -eq "'") {
         $val = $val.Substring(1, $val.Length - 2)
       }
     }
@@ -61,33 +66,73 @@ function Is-PlaceholderOrBlank {
          $Value.StartsWith("replace-with-", [System.StringComparison]::OrdinalIgnoreCase)
 }
 
+# Compatible with both Windows PowerShell 5.1 and PowerShell 7+
+$gcloudCmdObj = Get-Command gcloud.cmd -ErrorAction SilentlyContinue
+if (-not $gcloudCmdObj) { $gcloudCmdObj = Get-Command gcloud -ErrorAction SilentlyContinue }
+$gcloudExe = if ($gcloudCmdObj) { $gcloudCmdObj.Source } else { "gcloud" }
+
+function Format-CmdArg {
+  param([string]$Arg)
+  # Wrap arguments containing spaces, commas, equals, or colons so cmd.exe doesn't split them
+  if ($Arg -match '[\s,=";&|<>^]') {
+    return '"' + ($Arg -replace '"', '\"') + '"'
+  }
+  return $Arg
+}
+
+function Invoke-GcloudRaw {
+  param([string[]]$GcloudArgs)
+  if ($gcloudExe -match '\.cmd$|\.bat$') {
+    $escaped = ($GcloudArgs | ForEach-Object { Format-CmdArg $_ }) -join ' '
+    $cmdLine = "`"$gcloudExe`" $escaped"
+    & cmd.exe /d /s /c $cmdLine
+  } else {
+    & $gcloudExe @GcloudArgs
+  }
+}
+
 function Invoke-Gcloud {
-  param([string[]]$Args)
-  $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  param([string[]]$GcloudArgs)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
-    & gcloud @Args
-    if ($LASTEXITCODE -ne 0) { throw "gcloud command failed (exit $LASTEXITCODE): gcloud $($Args -join ' ')" }
-  } finally { $ErrorActionPreference = $prev }
+    Invoke-GcloudRaw -GcloudArgs $GcloudArgs
+    if ($LASTEXITCODE -ne 0) {
+      throw "gcloud command failed (exit $LASTEXITCODE): gcloud $($GcloudArgs -join ' ')"
+    }
+  } finally {
+    $ErrorActionPreference = $prev
+  }
 }
 
 function Test-GcloudSuccess {
-  param([string[]]$Args)
-  $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
-  try { & gcloud @Args 2>&1 | Out-Null; return ($LASTEXITCODE -eq 0) }
-  finally { $ErrorActionPreference = $prev }
+  param([string[]]$GcloudArgs)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
+  try {
+    Invoke-GcloudRaw -GcloudArgs $GcloudArgs 2>&1 | Out-Null
+    return ($LASTEXITCODE -eq 0)
+  } finally {
+    $ErrorActionPreference = $prev
+  }
 }
 
 function Invoke-GcloudCapture {
-  param([string[]]$Args)
-  $prev = $ErrorActionPreference; $ErrorActionPreference = "Continue"
+  param([string[]]$GcloudArgs)
+  $prev = $ErrorActionPreference
+  $ErrorActionPreference = "Continue"
   try {
-    $output = & gcloud @Args 2>$null
-    if ($LASTEXITCODE -ne 0) { throw "gcloud command failed (exit $LASTEXITCODE): gcloud $($Args -join ' ')" }
+    $output = Invoke-GcloudRaw -GcloudArgs $GcloudArgs 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      throw "gcloud command failed (exit $LASTEXITCODE): gcloud $($GcloudArgs -join ' ')"
+    }
     return (($output | Out-String).Trim())
-  } finally { $ErrorActionPreference = $prev }
+  } finally {
+    $ErrorActionPreference = $prev
+  }
 }
 
-# ── Parse .env ────────────────────────────────────────────────────────────────
+# -- Parse .env ----------------------------------------------------------------
 
 $envMap = Parse-DotEnv -Path $EnvPath
 $envMap["NODE_ENV"] = "production"
@@ -116,8 +161,7 @@ if (
   $envMap["APP_DASHBOARD_URL"] = $ProdDashboardUrl
 }
 
-# ── Classify every key in .env as secret or plain ────────────────────────────
-# Any key NOT in the plain allowlist is treated as a secret candidate.
+# -- Classify every key in .env as secret or plain ----------------------------
 
 $nonSecretAllowList = @(
   "NODE_ENV", "AI_MOCK_MODE",
@@ -131,12 +175,11 @@ $nonSecretAllowList = @(
   "RETRO_AUDIO_URL", "ENABLE_PREVIEW_WATERMARK",
   "STALE_JOB_TIMEOUT_MS", "WORKER_ASYNC_RESPONSE",
   "COUPLES_MODE_EXTRA_CREDITS",
-  "HOSTINGER_MAILER_URL"   # URL is not a secret
+  "HOSTINGER_MAILER_URL"
 )
 
 $requiredSecrets = @("WORKER_SHARED_SECRET", "FIREBASE_PRIVATE_KEY", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
-# Build plain env map (non-secret keys with real values)
 $plainEnv = [ordered]@{}
 foreach ($k in $nonSecretAllowList) {
   if (-not $envMap.Contains($k)) { continue }
@@ -145,7 +188,6 @@ foreach ($k in $nonSecretAllowList) {
   $plainEnv[$k] = $v
 }
 
-# Build secrets map: every key NOT in allowlist that has a real value
 $secretsToSync = [ordered]@{}
 $skippedSecrets = New-Object System.Collections.Generic.List[string]
 foreach ($k in $envMap.Keys) {
@@ -190,7 +232,7 @@ if ($DryRun) {
   exit 0
 }
 
-if (-not (Get-Command gcloud -ErrorAction SilentlyContinue)) {
+if (-not $gcloudCmdObj) {
   throw "gcloud not found in PATH. Install from https://cloud.google.com/sdk/docs/install"
 }
 
@@ -198,13 +240,13 @@ $tempYamlPath = Join-Path $env:TEMP ("retro-worker-env-" + [System.Guid]::NewGui
 $tempSecretFiles = New-Object System.Collections.Generic.List[string]
 
 try {
-  # ── Steps 1-4: infra + secrets (skipped with -DeployOnly) ─────────────────
+  # -- Steps 1-4: infra + secrets (skipped with -DeployOnly) -----------------
   if (-not $DeployOnly) {
     Write-Host "[1/6] Setting active GCP project to $ProjectId..." -ForegroundColor Cyan
-    Invoke-Gcloud -Args @("config", "set", "project", $ProjectId, "--quiet")
+    Invoke-Gcloud -GcloudArgs @("config", "set", "project", $ProjectId, "--quiet")
 
     Write-Host "[2/6] Enabling required Google Cloud APIs..." -ForegroundColor Cyan
-    Invoke-Gcloud -Args @(
+    Invoke-Gcloud -GcloudArgs @(
       "services", "enable",
       "run.googleapis.com", "cloudbuild.googleapis.com",
       "artifactregistry.googleapis.com", "secretmanager.googleapis.com",
@@ -212,8 +254,8 @@ try {
     )
 
     Write-Host "[3/6] Ensuring Artifact Registry repo '$RepoName' exists in $Region..." -ForegroundColor Cyan
-    if (-not (Test-GcloudSuccess -Args @("artifacts", "repositories", "describe", $RepoName, "--location", $Region, "--project", $ProjectId))) {
-      Invoke-Gcloud -Args @(
+    if (-not (Test-GcloudSuccess -GcloudArgs @("artifacts", "repositories", "describe", $RepoName, "--location", $Region, "--project", $ProjectId))) {
+      Invoke-Gcloud -GcloudArgs @(
         "artifacts", "repositories", "create", $RepoName,
         "--repository-format=docker", "--location=$Region",
         "--description=Era V Studio Worker", "--project=$ProjectId", "--quiet"
@@ -221,26 +263,23 @@ try {
     }
 
     Write-Host "[4/6] Syncing $($secretsToSync.Count) secrets to Secret Manager..." -ForegroundColor Cyan
-    $projectNumber = Invoke-GcloudCapture -Args @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
+    $projectNumber = Invoke-GcloudCapture -GcloudArgs @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
     $computeSa = "$projectNumber-compute@developer.gserviceaccount.com"
 
     foreach ($sKey in $secretsToSync.Keys) {
-      # Create secret if it doesn't exist
-      if (-not (Test-GcloudSuccess -Args @("secrets", "describe", $sKey, "--project", $ProjectId))) {
-        Invoke-Gcloud -Args @(
+      if (-not (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId))) {
+        Invoke-Gcloud -GcloudArgs @(
           "secrets", "create", $sKey,
           "--replication-policy=automatic", "--project=$ProjectId", "--quiet"
         )
       }
 
-      # Add new version
       $secretFile = Join-Path $env:TEMP ("retro-sec-" + [System.Guid]::NewGuid().ToString("N") + ".txt")
       $tempSecretFiles.Add($secretFile)
       Write-Utf8NoBom -Path $secretFile -Content $secretsToSync[$sKey]
-      Invoke-Gcloud -Args @("secrets", "versions", "add", $sKey, "--data-file=$secretFile", "--project=$ProjectId", "--quiet")
+      Invoke-Gcloud -GcloudArgs @("secrets", "versions", "add", $sKey, "--data-file=$secretFile", "--project=$ProjectId", "--quiet")
 
-      # Grant IAM — always, so new secrets and re-runs are covered
-      $null = Test-GcloudSuccess -Args @(
+      $null = Test-GcloudSuccess -GcloudArgs @(
         "secrets", "add-iam-policy-binding", $sKey,
         "--member=serviceAccount:$computeSa",
         "--role=roles/secretmanager.secretAccessor",
@@ -250,13 +289,12 @@ try {
   } else {
     Write-Host "[1-4/6] Skipped (-DeployOnly)..." -ForegroundColor DarkGray
 
-    # Even in DeployOnly mode, ensure IAM is correct for all secrets that exist
     Write-Host "        Verifying Secret Manager IAM for existing secrets..." -ForegroundColor DarkGray
-    $projectNumber = Invoke-GcloudCapture -Args @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
+    $projectNumber = Invoke-GcloudCapture -GcloudArgs @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
     $computeSa = "$projectNumber-compute@developer.gserviceaccount.com"
     foreach ($sKey in $secretsToSync.Keys) {
-      if (Test-GcloudSuccess -Args @("secrets", "describe", $sKey, "--project", $ProjectId)) {
-        $null = Test-GcloudSuccess -Args @(
+      if (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)) {
+        $null = Test-GcloudSuccess -GcloudArgs @(
           "secrets", "add-iam-policy-binding", $sKey,
           "--member=serviceAccount:$computeSa",
           "--role=roles/secretmanager.secretAccessor",
@@ -266,12 +304,12 @@ try {
     }
   }
 
-  # ── Step 5: Cloud Build ────────────────────────────────────────────────────
+  # -- Step 5: Cloud Build ----------------------------------------------------
   if (-not $SkipBuild) {
     Write-Host "[5/6] Building container via Cloud Build..." -ForegroundColor Cyan
     Push-Location $RepoRoot
     try {
-      Invoke-Gcloud -Args @(
+      Invoke-Gcloud -GcloudArgs @(
         "builds", "submit",
         "--config", "scripts/cloudbuild.worker.yaml",
         "--substitutions=_IMAGE=$imageUri",
@@ -282,14 +320,13 @@ try {
     Write-Host "[5/6] Skipped Cloud Build (-SkipBuild / -DeployOnly)..." -ForegroundColor DarkGray
   }
 
-  # ── Step 6: Cloud Run deploy ───────────────────────────────────────────────
-  # --set-secrets is built only from secrets that actually exist in Secret Manager
+  # -- Step 6: Cloud Run deploy -----------------------------------------------
   $secretBindings = New-Object System.Collections.Generic.List[string]
   foreach ($sKey in $secretsToSync.Keys) {
-    if (Test-GcloudSuccess -Args @("secrets", "describe", $sKey, "--project", $ProjectId)) {
+    if (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)) {
       $secretBindings.Add("$sKey=${sKey}:latest")
     } else {
-      Write-Warning "Secret '$sKey' not found in Secret Manager — skipping from --set-secrets"
+      Write-Warning "Secret '$sKey' not found in Secret Manager - skipping from --set-secrets"
     }
   }
 
@@ -318,9 +355,9 @@ try {
   if ($secretBindings.Count -gt 0) {
     $deployArgs += @("--set-secrets", ($secretBindings -join ","))
   }
-  Invoke-Gcloud -Args $deployArgs
+  Invoke-Gcloud -GcloudArgs $deployArgs
 
-  $serviceUrl = Invoke-GcloudCapture -Args @("run", "services", "describe", $ServiceName, "--region", $Region, "--project", $ProjectId, "--format=value(status.url)")
+  $serviceUrl = Invoke-GcloudCapture -GcloudArgs @("run", "services", "describe", $ServiceName, "--region", $Region, "--project", $ProjectId, "--format=value(status.url)")
   Write-Host ""
   Write-Host "Deployed: $serviceUrl" -ForegroundColor Green
 
@@ -332,7 +369,7 @@ try {
   }
 
   Write-Host ""
-  Write-Host "Next: set WORKER_URL=$serviceUrl in apphosting.yaml" -ForegroundColor Cyan
+  Write-Host ("Next: set WORKER_URL=" + $serviceUrl + " in apphosting.yaml") -ForegroundColor Cyan
 
 } finally {
   if (Test-Path -LiteralPath $tempYamlPath) { Remove-Item -LiteralPath $tempYamlPath -Force -ErrorAction SilentlyContinue }

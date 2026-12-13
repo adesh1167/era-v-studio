@@ -38,6 +38,7 @@ import {
   type TemplateStyle,
 } from "@retro-studio/shared";
 import { Alert, Badge, Button, ButtonLink, Card } from "@/components/ui";
+import { FaceTargetPicker } from "@/components/FaceTargetPicker";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { getTemplateAssetForTemplate } from "@/lib/assets";
@@ -850,6 +851,31 @@ export function AdminTemplateEditorClient() {
                 />
               </div>
             </div>
+
+            {currentRoleAnnotation.role === "base" &&
+            (currentRoleAnnotation.detectedFaces?.length ?? 0) > 0 &&
+            currentRoleAnnotation.r2Url ? (
+              <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-mono text-xs font-bold text-muted-soft uppercase">
+                    Detected Face Targets
+                  </span>
+                  <Badge variant="primary-outline" size="xs">
+                    {currentRoleAnnotation.detectedFaces?.length ?? 0} FACES
+                  </Badge>
+                </div>
+                <div className="max-w-md">
+                  <FaceTargetPicker
+                    imageUrl={currentRoleAnnotation.r2Url}
+                    imageAlt={`${name || templateId} annotated face bounding boxes`}
+                    faces={currentRoleAnnotation.detectedFaces ?? []}
+                    maxSelections={1}
+                    selectedFaceIds={[]}
+                    readOnly
+                  />
+                </div>
+              </div>
+            ) : null}
 
             <div className="space-y-2">
               <div className="flex items-center justify-between">

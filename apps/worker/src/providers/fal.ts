@@ -1,20 +1,42 @@
 import { fal } from "@fal-ai/client";
-import type { TargetAspectRatio } from "@retro-studio/shared";
+import type {
+  CharacterPlacementAction,
+  TargetAspectRatio,
+} from "@retro-studio/shared";
 import { workerConfig } from "../config";
 import type {
+  ImageGenerationDebugMetadata,
   ImageGenerationInput,
   ImageGenerationResult,
   ImageProvider,
+  ProviderErrorWithDebug,
+  VideoGenerationDebugMetadata,
   VideoGenerationInput,
   VideoGenerationResult,
   VideoProvider,
 } from "./types";
 
 export class ModerationRejectionError extends Error {
-  constructor(message: string) {
-    super(message);
+  public providerDebug?:
+    | ImageGenerationDebugMetadata
+    | VideoGenerationDebugMetadata;
+
+  constructor(message: string, options?: { cause?: unknown }) {
+    super(message, options);
     this.name = "ModerationRejectionError";
   }
+}
+
+function attachProviderDebug(
+  error: unknown,
+  debug: ImageGenerationDebugMetadata | VideoGenerationDebugMetadata
+): Error {
+  const errObj: ProviderErrorWithDebug =
+    error instanceof Error
+      ? (error as ProviderErrorWithDebug)
+      : new Error(String(error));
+  errObj.providerDebug = debug;
+  return errObj;
 }
 
 function configureFal(): void {
@@ -101,7 +123,12 @@ function extractVideoUrl(data: unknown): string | null {
 
 function enforceFluxEditGuardrails(
   prompt: string,
-  imageCount: number
+  imageCount: number,
+  options?: {
+    placementAction?: CharacterPlacementAction;
+    expectedTotalPeople?: number;
+    frozenCastCount?: number;
+  }
 ): string {
   const trimmed = prompt.trim();
   if (imageCount < 2) {
@@ -109,25 +136,37 @@ function enforceFluxEditGuardrails(
   }
 
   const lower = trimmed.toLowerCase();
+  const identityRefs =
+    imageCount >= 3 ? "@image2 and @image3" : "@image2";
+
+  const isAdditionMode = options?.placementAction === "add";
+
+  if (isAdditionMode) {
+    const hasCountAndNoReplace =
+      (lower.includes("zero duplication") || lower.includes("do not replace")) &&
+      (lower.includes("skin tone") || lower.includes("forearm"));
+    if (hasCountAndNoReplace) {
+      return trimmed;
+    }
+
+    const totalClause =
+      options?.expectedTotalPeople && options.expectedTotalPeople > 0
+        ? `exactly ${options.expectedTotalPeople} distinct people total`
+        : "every original character plus the newly added person(s)";
+    const frozenClause =
+      options?.frozenCastCount && options.frozenCastCount > 0
+        ? `all ${options.frozenCastCount} original @image1 characters`
+        : "every original character from @image1";
+
+    return `${trimmed} CRITICAL: Render ${totalClause} with zero replacement and zero duplication—keep ${frozenClause} and the @image1 background landmarks 100% present and untouched, using ${identityRefs} strictly for the newly added person(s)' facial likeness, hair, and consistent skin tone in clean unbranded West Coast outfits.`;
+  }
+
   const hasFullSkinSync =
     lower.includes("forearm") ||
     (lower.includes("skin tone") && lower.includes("hand"));
 
   if (hasFullSkinSync) {
     return trimmed;
-  }
-
-  const identityRefs =
-    imageCount >= 3 ? "@image2 and @image3" : "@image2";
-  const isAdditionPrompt =
-    lower.includes("adding") ||
-    lower.includes("insert") ||
-    lower.includes("flanking") ||
-    lower.includes("four ") ||
-    lower.includes("five ");
-
-  if (isAdditionPrompt) {
-    return `${trimmed} Keep every original character and background landmark from @image1 100% present and unchanged, using ${identityRefs} strictly for head/facial likeness, hair, and consistent skin tone across every exposed face, neck, forearm, wrist, and hand.`;
   }
 
   return `${trimmed} Keep @image1's exact target outfit, all non-target companions, and background architecture unchanged, using ${identityRefs} strictly for head/facial likeness, hair, and consistent skin tone across every exposed face, neck, forearm, wrist, and hand.`;
@@ -154,8 +193,13 @@ export class FalImageProvider implements ImageProvider {
         : [input.referenceImageUrl];
 
     const finalPrompt = isEditEndpoint
-      ? enforceFluxEditGuardrails(input.prompt, orderedImageUrls.length)
+      ? enforceFluxEditGuardrails(input.prompt, orderedImageUrls.length, {
+          placementAction: input.placementAction,
+          expectedTotalPeople: input.expectedTotalPeople,
+          frozenCastCount: input.frozenCastCount,
+        })
       : input.prompt;
+    const guardrailApplied = finalPrompt !== input.prompt.trim();
 
     const payload: Record<string, unknown> = isEditEndpoint
       ? {
@@ -172,30 +216,76 @@ export class FalImageProvider implements ImageProvider {
           image_size: imageSize,
         };
 
+    const startMs = Date.now();
     try {
       const result = await fal.subscribe(this.model, {
         input: payload,
         logs: false,
       });
 
+      const latencyMs = Date.now() - startMs;
+      const falRequestId =
+        typeof result.requestId === "string" ? result.requestId : null;
+
       const url = extractImageUrl(result.data);
       if (!url) {
-        throw new Error(
-          `fal.ai image model (${this.model}) returned no output image URL.`
+        throw attachProviderDebug(
+          new Error(
+            `fal.ai image model (${this.model}) returned no output image URL.`
+          ),
+          {
+            provider: this.name,
+            model: this.model,
+            directorPrompt: input.prompt,
+            finalPrompt,
+            guardrailApplied,
+            requestPayload: payload,
+            falRequestId,
+            rawResponse: result.data,
+            latencyMs,
+          }
         );
       }
 
       return {
         remoteUrl: url,
         contentType: "image/png",
+        debug: {
+          provider: this.name,
+          model: this.model,
+          directorPrompt: input.prompt,
+          finalPrompt,
+          guardrailApplied,
+          requestPayload: payload,
+          falRequestId,
+          rawResponse: result.data,
+          latencyMs,
+        },
       };
     } catch (error) {
+      const latencyMs = Date.now() - startMs;
+      const baseDebug: ImageGenerationDebugMetadata = {
+        provider: this.name,
+        model: this.model,
+        directorPrompt: input.prompt,
+        finalPrompt,
+        guardrailApplied,
+        requestPayload: payload,
+        falRequestId:
+          error && typeof error === "object" && "requestId" in error
+            ? String((error as { requestId?: unknown }).requestId ?? "") || null
+            : null,
+        latencyMs,
+      };
       if (isModerationError(error)) {
-        throw new ModerationRejectionError(
-          "Your photo or scene request could not pass visual safety checks. Credits have been refunded."
+        const modErr = new ModerationRejectionError(
+          "Your photo or scene request could not pass visual safety checks. Credits have been refunded.",
+          { cause: error }
         );
+        modErr.providerDebug = baseDebug;
+        throw modErr;
       }
-      throw error;
+      throw attachProviderDebug(error, baseDebug);
     }
   }
 }
@@ -237,30 +327,67 @@ export class FalVideoProvider implements VideoProvider {
           resolution,
         };
 
+    const startMs = Date.now();
     try {
       const result = await fal.subscribe(this.model, {
         input: payload,
         logs: false,
       });
 
+      const latencyMs = Date.now() - startMs;
+      const falRequestId =
+        typeof result.requestId === "string" ? result.requestId : null;
+
       const url = extractVideoUrl(result.data);
       if (!url) {
-        throw new Error(
-          `fal.ai video model (${this.model}) returned no output video URL.`
+        throw attachProviderDebug(
+          new Error(
+            `fal.ai video model (${this.model}) returned no output video URL.`
+          ),
+          {
+            provider: this.name,
+            model: this.model,
+            requestPayload: payload,
+            falRequestId,
+            rawResponse: result.data,
+            latencyMs,
+          }
         );
       }
 
       return {
         remoteUrl: url,
         contentType: "video/mp4",
+        debug: {
+          provider: this.name,
+          model: this.model,
+          requestPayload: payload,
+          falRequestId,
+          rawResponse: result.data,
+          latencyMs,
+        },
       };
     } catch (error) {
+      const latencyMs = Date.now() - startMs;
+      const baseDebug: VideoGenerationDebugMetadata = {
+        provider: this.name,
+        model: this.model,
+        requestPayload: payload,
+        falRequestId:
+          error && typeof error === "object" && "requestId" in error
+            ? String((error as { requestId?: unknown }).requestId ?? "") || null
+            : null,
+        latencyMs,
+      };
       if (isModerationError(error)) {
-        throw new ModerationRejectionError(
-          "Video generation was declined by upstream safety filters. Your credits have been automatically refunded."
+        const modErr = new ModerationRejectionError(
+          "Video generation was declined by upstream safety filters. Your credits have been automatically refunded.",
+          { cause: error }
         );
+        modErr.providerDebug = baseDebug;
+        throw modErr;
       }
-      throw error;
+      throw attachProviderDebug(error, baseDebug);
     }
   }
 }

@@ -14,7 +14,7 @@ function sleep(ms: number): Promise<void> {
  * Defaults to 2 retries (3 total attempts).
  */
 export async function withRetry<T>(
-  fn: () => Promise<T>,
+  fn: (attempt: number) => Promise<T>,
   options: RetryOptions = {}
 ): Promise<T> {
   const maxRetries = options.maxRetries ?? 2;
@@ -25,7 +25,7 @@ export async function withRetry<T>(
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
-      return await fn();
+      return await fn(attempt + 1);
     } catch (error) {
       lastError = error;
       if (attempt >= maxRetries || (options.shouldRetry && !options.shouldRetry(error))) {

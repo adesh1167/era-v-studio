@@ -47,6 +47,7 @@ import {
   type OutputType,
 } from "@retro-studio/shared";
 import { AssetSlot } from "@/components/AssetSlot";
+import { FaceTargetPicker } from "@/components/FaceTargetPicker";
 import { useAuth } from "@/components/AuthProvider";
 import { useMissionProgress } from "@/components/MissionProgressProvider";
 import {
@@ -192,6 +193,11 @@ export function StudioClient() {
       () => getTemplatePlacementConfig(initialTemplate).defaultAction
     );
   const [characterSlot, setCharacterSlot] = useState<CharacterSlot>("auto");
+  const [faceSelectionState, setFaceSelectionState] = useState<{
+    templateId: string;
+    mode: "solo" | "duo";
+    ids: string[];
+  } | null>(null);
   const [outputType, setOutputType] = useState<OutputType>(
     initialTemplate.recommendedOutput
   );
@@ -318,12 +324,21 @@ export function StudioClient() {
 
   function selectTemplate(nextId: string) {
     setTemplateId(nextId);
+    setFaceSelectionState(null);
     const tpl = getLiveTemplateById(nextId);
     if (tpl) {
       setOutputType(tpl.recommendedOutput);
       const nextPlacement = getTemplatePlacementConfig(tpl);
       setPlacementAction(nextPlacement.defaultAction);
       if (nextPlacement.defaultAction === "add" && characterSlot !== "duo_both") {
+        setCharacterSlot("auto");
+      }
+      const nextFaces = tpl.annotations?.base?.detectedFaces ?? [];
+      if (
+        nextPlacement.defaultAction === "replace" &&
+        nextFaces.length === 1 &&
+        characterSlot === "duo_both"
+      ) {
         setCharacterSlot("auto");
       }
     }
@@ -402,7 +417,9 @@ export function StudioClient() {
     }
 
     const targetTpl = getLiveTemplateById(templateId) ?? liveTemplates[0];
-    const duoCapable = Boolean(targetTpl?.supportsCouplesMode);
+    const targetDetectedFaces =
+      targetTpl?.annotations?.base?.detectedFaces ?? [];
+    const targetHasDetectedFaces = targetDetectedFaces.length > 0;
     const targetPlacementCfg = getTemplatePlacementConfig(targetTpl);
     const resolvedPlacement: CharacterPlacementAction =
       targetPlacementCfg.support === "add"
@@ -410,7 +427,25 @@ export function StudioClient() {
         : targetPlacementCfg.support === "replace"
           ? "replace"
           : placementAction;
+    const duoCapable =
+      Boolean(targetTpl?.supportsCouplesMode) &&
+      (resolvedPlacement !== "replace" ||
+        !targetHasDetectedFaces ||
+        targetDetectedFaces.length >= 2);
     const couplesActive = duoCapable && characterSlot === "duo_both";
+
+    if (resolvedPlacement === "replace" && targetHasDetectedFaces) {
+      const expectedCount = couplesActive ? 2 : 1;
+      if (selectedFaceIds.length !== expectedCount) {
+        setFormError(
+          couplesActive
+            ? "Select 2 faces on the scene preview in Step 03 for Couples Mode."
+            : "Select a face on the scene preview in Step 03 to replace."
+        );
+        goToStep(3);
+        return;
+      }
+    }
 
     if (!selectedFile) {
       setFormError("Upload a selfie portrait in Step 03 before launching.");
@@ -464,6 +499,13 @@ export function StudioClient() {
       body.append("templateId", templateId);
       body.append("outputType", outputType);
       body.append("placementAction", resolvedPlacement);
+      if (
+        resolvedPlacement === "replace" &&
+        targetHasDetectedFaces &&
+        selectedFaceIds.length > 0
+      ) {
+        body.append("selectedFaceIds", JSON.stringify(selectedFaceIds));
+      }
       body.append(
         "characterSlot",
         !duoCapable
@@ -519,8 +561,29 @@ export function StudioClient() {
       : placementConfig.support === "replace"
         ? "replace"
         : placementAction;
-  const isDuoCapable = Boolean(selectedTemplate.supportsCouplesMode);
+  const detectedFaces = selectedTemplate.annotations?.base?.detectedFaces ?? [];
+  const hasDetectedFaces = detectedFaces.length > 0;
+  const isDuoCapable =
+    Boolean(selectedTemplate.supportsCouplesMode) &&
+    (effectivePlacementAction !== "replace" ||
+      !hasDetectedFaces ||
+      detectedFaces.length >= 2);
   const isCouplesMode = isDuoCapable && characterSlot === "duo_both";
+  const selectionModeKey: "solo" | "duo" = isCouplesMode ? "duo" : "solo";
+  const detectedFaceIdSet = new Set(detectedFaces.map((face) => face.faceId));
+  const selectedFaceIds: string[] =
+    effectivePlacementAction !== "replace" || !hasDetectedFaces
+      ? []
+      : faceSelectionState &&
+          faceSelectionState.templateId === selectedTemplate.id &&
+          faceSelectionState.mode === selectionModeKey
+        ? faceSelectionState.ids.filter((id) => detectedFaceIdSet.has(id))
+        : isCouplesMode && detectedFaces.length >= 2
+          ? [detectedFaces[0].faceId, detectedFaces[1].faceId]
+          : [detectedFaces[0].faceId];
+  const selectedFaceLabels = selectedFaceIds
+    .map((id) => detectedFaces.find((face) => face.faceId === id)?.label)
+    .filter((label): label is string => Boolean(label));
   const allUploadsReady =
     Boolean(selectedFile) && (!isCouplesMode || Boolean(selectedFile2));
   const activeSlotOptions =
@@ -530,10 +593,16 @@ export function StudioClient() {
   const effectiveCharacterSlot: CharacterSlot =
     effectivePlacementAction === "add" && characterSlot !== "duo_both"
       ? "auto"
-      : characterSlot;
+      : !isDuoCapable && characterSlot === "duo_both"
+        ? "auto"
+        : characterSlot;
   const selectedSlotLabel =
-    activeSlotOptions.find((opt) => opt.value === effectiveCharacterSlot)
-      ?.label ?? "Auto-Detect";
+    effectivePlacementAction === "replace" && hasDetectedFaces
+      ? isCouplesMode
+        ? "Couples Mode (2 Faces)"
+        : "Solo (1 Face)"
+      : (activeSlotOptions.find((opt) => opt.value === effectiveCharacterSlot)
+          ?.label ?? "Auto-Detect");
   const selectedTemplateAsset = getTemplateAssetForTemplate(selectedTemplate);
   const activeJobTemplate =
     getLiveTemplateById(activeJob?.templateId ?? templateId) ??
@@ -1305,9 +1374,18 @@ export function StudioClient() {
                               aria-checked={active}
                               onClick={() => {
                                 setPlacementAction(modeOpt.value);
+                                setFaceSelectionState(null);
                                 if (
                                   modeOpt.value === "add" &&
                                   characterSlot !== "duo_both"
+                                ) {
+                                  setCharacterSlot("auto");
+                                }
+                                if (
+                                  modeOpt.value === "replace" &&
+                                  hasDetectedFaces &&
+                                  detectedFaces.length < 2 &&
+                                  characterSlot === "duo_both"
                                 ) {
                                   setCharacterSlot("auto");
                                 }
@@ -1350,7 +1428,86 @@ export function StudioClient() {
                     </div>
                   ) : null}
 
-                  {isDuoCapable ? (
+                  {effectivePlacementAction === "replace" && hasDetectedFaces ? (
+                    <div className="mb-5 space-y-4 rounded-xl border border-white/10 bg-background/70 p-4">
+                      {isDuoCapable ? (
+                        <div>
+                          <div className="mb-2.5 flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
+                              <Users
+                                className="h-3.5 w-3.5"
+                                aria-hidden="true"
+                              />
+                              <span>Party Size (Solo vs. Couples)</span>
+                            </span>
+                            <span className="font-mono text-[10px] text-muted">
+                              {detectedFaces.length} FACES DETECTED
+                            </span>
+                          </div>
+                          <div
+                            role="radiogroup"
+                            aria-label="Replacement party size"
+                            className="flex flex-wrap gap-2"
+                          >
+                            {(
+                              [
+                                {
+                                  value: "auto" as const,
+                                  label: "Solo — Replace 1 Face",
+                                },
+                                {
+                                  value: "duo_both" as const,
+                                  label: "Couples Mode — Replace 2 Faces (2 Photos)",
+                                },
+                              ] as const
+                            ).map((option) => {
+                              const active =
+                                (option.value === "duo_both" && isCouplesMode) ||
+                                (option.value === "auto" && !isCouplesMode);
+                              return (
+                                <button
+                                  key={option.value}
+                                  type="button"
+                                  role="radio"
+                                  aria-checked={active}
+                                  onClick={() => {
+                                    setCharacterSlot(option.value);
+                                    setFaceSelectionState(null);
+                                  }}
+                                  className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
+                                    active
+                                      ? "border-primary-soft bg-primary/20 text-primary-pale shadow-sm"
+                                      : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
+                                  }`}
+                                >
+                                  {option.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ) : null}
+
+                      <FaceTargetPicker
+                        imageUrl={
+                          selectedTemplate.annotations?.base?.r2Url ||
+                          selectedTemplateAsset.imageSrc ||
+                          ""
+                        }
+                        imageAlt={`${selectedTemplate.name} face target preview`}
+                        faces={detectedFaces}
+                        maxSelections={isCouplesMode ? 2 : 1}
+                        selectedFaceIds={selectedFaceIds}
+                        onChange={(nextIds) =>
+                          setFaceSelectionState({
+                            templateId: selectedTemplate.id,
+                            mode: selectionModeKey,
+                            ids: nextIds,
+                          })
+                        }
+                      />
+                    </div>
+                  ) : isDuoCapable ? (
                     <div className="mb-5 rounded-xl border border-white/10 bg-background/70 p-4">
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
@@ -1447,7 +1604,14 @@ export function StudioClient() {
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-primary uppercase">
                               {effectivePlacementAction === "add"
                                 ? "Subject 01 // Added Left Side"
-                                : "Subject 01 // Primary Lead"}
+                                : selectedFaceLabels[0]
+                                  ? `Subject 01 // ${selectedFaceLabels[0]}`
+                                  : "Subject 01 // Primary Lead"}
+                            </p>
+                          ) : effectivePlacementAction === "replace" &&
+                            selectedFaceLabels[0] ? (
+                            <p className="font-mono text-[10px] font-semibold tracking-widest text-primary uppercase">
+                              Target // {selectedFaceLabels[0]}
                             </p>
                           ) : null}
                           <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-primary-soft/40 bg-black shadow-lg">
@@ -1543,7 +1707,9 @@ export function StudioClient() {
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-secondary-light uppercase">
                               {effectivePlacementAction === "add"
                                 ? "Subject 02 // Added Right Side"
-                                : "Subject 02 // Partner Lead"}
+                                : selectedFaceLabels[1]
+                                  ? `Subject 02 // ${selectedFaceLabels[1]}`
+                                  : "Subject 02 // Partner Lead"}
                             </p>
                             <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-secondary-soft/40 bg-black shadow-lg">
                               <img
@@ -1855,15 +2021,23 @@ export function StudioClient() {
             </div>
           ) : null}
 
-          {isDuoCapable ? (
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
-              <span className="text-muted">Character Slot</span>
+          {isDuoCapable ||
+          (effectivePlacementAction === "replace" && hasDetectedFaces) ? (
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+              <span className="shrink-0 text-muted">
+                {effectivePlacementAction === "replace" && hasDetectedFaces
+                  ? "Target Faces"
+                  : "Character Slot"}
+              </span>
               <button
                 type="button"
                 onClick={() => goToStep(3)}
-                className="font-mono font-semibold text-foreground hover:text-primary-light"
+                className="truncate text-right font-mono font-semibold text-foreground hover:text-primary-light"
               >
-                {selectedSlotLabel}
+                {effectivePlacementAction === "replace" &&
+                selectedFaceLabels.length > 0
+                  ? selectedFaceLabels.join(" + ")
+                  : selectedSlotLabel}
               </button>
             </div>
           ) : null}

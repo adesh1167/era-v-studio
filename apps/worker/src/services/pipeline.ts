@@ -3,7 +3,9 @@ import os from "node:os";
 import path from "node:path";
 import {
   getTemplatePlacementConfig,
+  type ImageGenerationDebugCall,
   type OutputType,
+  type VideoGenerationDebugCall,
 } from "@retro-studio/shared";
 import { workerConfig } from "../config";
 import { getLiveTemplateContext } from "./manifestCache";
@@ -13,8 +15,18 @@ import {
   ModerationRejectionError,
 } from "../providers/fal";
 import { MockImageProvider, MockVideoProvider } from "../providers/mock";
-import type { ImageProvider, VideoProvider } from "../providers/types";
+import type {
+  ImageGenerationDebugMetadata,
+  ImageProvider,
+  ProviderErrorWithDebug,
+  VideoGenerationDebugMetadata,
+  VideoProvider,
+} from "../providers/types";
 import { withRetry } from "../utils/retry";
+import {
+  JobDebugTracer,
+  serializeDebugError,
+} from "./debugTrace";
 import { EmailService } from "./email";
 import {
   extractLastFrame,
@@ -26,8 +38,15 @@ import {
   markJobFailedAndRefund,
   updateJob,
 } from "./firebase";
-import { prepareImageForAi } from "./imagePrep";
-import { directPrompts } from "./promptDirector";
+import {
+  cropHeadPortraitForAddition,
+  prepareImageForAi,
+} from "./imagePrep";
+import {
+  directPromptsWithTrace,
+  verifyAddedCastOutput,
+  type ErrorWithDirectorTrace,
+} from "./promptDirector";
 import {
   downloadUrlToFile,
   getR2PublicUrl,
@@ -78,6 +97,8 @@ export async function processJob(jobId: string): Promise<void> {
 
   activeJobs.add(jobId);
   let workDir: string | null = null;
+  let tracer: JobDebugTracer | null = null;
+  let currentStage = "claim";
 
   try {
     const claim = await claimJobForProcessing(jobId);
@@ -89,6 +110,17 @@ export async function processJob(jobId: string): Promise<void> {
     }
 
     const job = claim.job;
+    tracer = new JobDebugTracer({ job, enabled: workerConfig.enableDebugTraces });
+    await tracer.init();
+
+    currentStage = "template_context";
+    tracer.setStage(currentStage);
+    const stageTemplateStart = Date.now();
+    tracer.addEvent({
+      stage: "template_context",
+      status: "started",
+      timestamp: new Date(stageTemplateStart).toISOString(),
+    });
 
     workDir = await fs.mkdtemp(path.join(os.tmpdir(), "retro-job-"));
     const liveContext = await getLiveTemplateContext(
@@ -106,6 +138,26 @@ export async function processJob(jobId: string): Promise<void> {
       getTemplatePlacementConfig(template).defaultAction;
     const { imageProvider, videoProvider } = createProviders();
 
+    tracer.setTemplateContext(
+      template,
+      baseAnnotation,
+      destinationAnnotation,
+      liveContext.baseMasterBuffer?.length
+    );
+    tracer.addEvent({
+      stage: "template_context",
+      status: "completed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stageTemplateStart,
+      details: {
+        hasBaseAnnotation: Boolean(baseAnnotation),
+        hasDestinationAnnotation: Boolean(destinationAnnotation),
+        targetAspectRatio,
+        placementAction,
+      },
+    });
+    await tracer.flush();
+
     const rawSelfie1Url = job.rawImageUrl || getR2PublicUrl(job.rawImageKey);
     const rawSelfie2Url =
       job.rawSelfieUrl2 ||
@@ -116,6 +168,14 @@ export async function processJob(jobId: string): Promise<void> {
     );
 
     // Step 0: Sharp <= 1 MP prep & Gemini Prompt Director gatekeeper
+    currentStage = "image_prep";
+    tracer.setStage(currentStage);
+    const stagePrepStart = Date.now();
+    tracer.addEvent({
+      stage: "image_prep",
+      status: "started",
+      timestamp: new Date(stagePrepStart).toISOString(),
+    });
 
     let preparedSelfie1Url = rawSelfie1Url;
     let preparedSelfie1Buffer: Buffer | undefined;
@@ -129,13 +189,34 @@ export async function processJob(jobId: string): Promise<void> {
       });
       preparedSelfie1Url = prep1.publicUrl;
       preparedSelfie1Buffer = prep1.buffer;
+      tracer.addImagePrep({
+        label: "selfie1",
+        sourceUrl: rawSelfie1Url,
+        preparedUrl: prep1.publicUrl,
+        r2Key: prep1.r2Key,
+        width: prep1.width,
+        height: prep1.height,
+        bytes: prep1.buffer.length,
+      });
     } catch (prepErr) {
       if (!workerConfig.aiMockMode) {
+        tracer.addImagePrep({
+          label: "selfie1",
+          sourceUrl: rawSelfie1Url,
+          error: serializeDebugError(prepErr),
+        });
+        await tracer.flush();
         throw prepErr;
       }
       console.warn(
         `[pipeline] Mock mode bypassing unreachable selfie1 prep for job ${job.id}.`
       );
+      tracer.addImagePrep({
+        label: "selfie1",
+        sourceUrl: rawSelfie1Url,
+        bypassedInMock: true,
+        error: serializeDebugError(prepErr),
+      });
     }
 
     let preparedSelfie2Url = rawSelfie2Url;
@@ -151,29 +232,94 @@ export async function processJob(jobId: string): Promise<void> {
         });
         preparedSelfie2Url = prep2.publicUrl;
         preparedSelfie2Buffer = prep2.buffer;
+        tracer.addImagePrep({
+          label: "selfie2",
+          sourceUrl: rawSelfie2Url,
+          preparedUrl: prep2.publicUrl,
+          r2Key: prep2.r2Key,
+          width: prep2.width,
+          height: prep2.height,
+          bytes: prep2.buffer.length,
+        });
       } catch (prepErr) {
         if (!workerConfig.aiMockMode) {
+          tracer.addImagePrep({
+            label: "selfie2",
+            sourceUrl: rawSelfie2Url,
+            error: serializeDebugError(prepErr),
+          });
+          await tracer.flush();
           throw prepErr;
         }
         console.warn(
           `[pipeline] Mock mode bypassing unreachable selfie2 prep for job ${job.id}.`
         );
+        tracer.addImagePrep({
+          label: "selfie2",
+          sourceUrl: rawSelfie2Url,
+          bypassedInMock: true,
+          error: serializeDebugError(prepErr),
+        });
       }
     }
 
-    const directorResult = await directPrompts({
-      template,
-      outputType: job.outputType,
-      requestedSlot,
-      placementAction,
-      targetAspectRatio,
-      baseAnnotation,
-      templateBaseBuffer: liveContext.baseMasterBuffer,
-      destinationAnnotation,
-      selfie1Buffer: preparedSelfie1Buffer,
-      selfie2Buffer: preparedSelfie2Buffer,
-      hasSecondSelfie: Boolean(rawSelfie2Url),
+    tracer.addEvent({
+      stage: "image_prep",
+      status: "completed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stagePrepStart,
     });
+    await tracer.flush();
+
+    currentStage = "prompt_director";
+    tracer.setStage(currentStage);
+    const stageDirectorStart = Date.now();
+    tracer.addEvent({
+      stage: "prompt_director",
+      status: "started",
+      timestamp: new Date(stageDirectorStart).toISOString(),
+    });
+
+    let directorResult;
+    try {
+      const directorWithTrace = await directPromptsWithTrace({
+        template,
+        outputType: job.outputType,
+        requestedSlot,
+        placementAction,
+        selectedFaceIds: job.selectedFaceIds,
+        targetAspectRatio,
+        baseAnnotation,
+        templateBaseBuffer: liveContext.baseMasterBuffer,
+        destinationAnnotation,
+        selfie1Buffer: preparedSelfie1Buffer,
+        selfie2Buffer: preparedSelfie2Buffer,
+        hasSecondSelfie: Boolean(rawSelfie2Url),
+      });
+      directorResult = directorWithTrace.result;
+      tracer.setPromptDirector(directorWithTrace.trace);
+    } catch (directorErr) {
+      const maybeTrace = (directorErr as ErrorWithDirectorTrace).directorTrace;
+      if (maybeTrace) {
+        tracer.setPromptDirector(maybeTrace);
+      }
+      await tracer.flush();
+      throw directorErr;
+    }
+
+    tracer.addEvent({
+      stage: "prompt_director",
+      status: directorResult.validUpload ? "completed" : "failed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stageDirectorStart,
+      details: {
+        validUpload: directorResult.validUpload,
+        resolvedSlot: directorResult.resolvedSlot,
+        fluxPromptCount: directorResult.fluxPrompts.length,
+        hasKlingPrompt: Boolean(directorResult.klingPrompt),
+      },
+    });
+    await tracer.flush();
 
     if (!directorResult.validUpload) {
       throw new Error(
@@ -189,14 +335,105 @@ export async function processJob(jobId: string): Promise<void> {
       targetAspectRatio,
     });
 
+    const detectedFaces = baseAnnotation?.detectedFaces ?? [];
+    const baseCharacterCount =
+      detectedFaces.length > 0
+        ? detectedFaces.length
+        : (baseAnnotation?.replaceableSlots.length ?? 0);
+    const addedCount = directorResult.resolvedSlot === "duo_both" ? 2 : 1;
+    const expectedTotalPeople =
+      placementAction === "add"
+        ? baseCharacterCount + addedCount
+        : baseCharacterCount;
+
+    // In Addition Mode, crop customer selfies tightly to head/hair/neck using the
+    // Director's face boxes so raw selfie shirts/text cannot bleed into FLUX.2.
+    let fluxSelfie1Url = preparedSelfie1Url;
+    let fluxSelfie2Url = preparedSelfie2Url;
+    if (placementAction === "add" && !workerConfig.aiMockMode) {
+      if (preparedSelfie1Buffer && directorResult.selfie1FaceBox) {
+        try {
+          const headCrop1 = await cropHeadPortraitForAddition({
+            sourceBuffer: preparedSelfie1Buffer,
+            faceBox: directorResult.selfie1FaceBox,
+            userId: job.userId,
+            jobId: job.id,
+            label: "selfie1",
+            workDir,
+          });
+          if (headCrop1) {
+            fluxSelfie1Url = headCrop1.publicUrl;
+            tracer.addImagePrep({
+              label: "selfie1_headcrop",
+              sourceUrl: preparedSelfie1Url,
+              preparedUrl: headCrop1.publicUrl,
+              r2Key: headCrop1.r2Key,
+              width: headCrop1.width,
+              height: headCrop1.height,
+              bytes: headCrop1.buffer.length,
+            });
+          }
+        } catch (cropErr) {
+          console.warn(
+            `[pipeline] Non-fatal selfie1 head-crop failed for job ${job.id}:`,
+            cropErr instanceof Error ? cropErr.message : cropErr
+          );
+        }
+      }
+
+      if (
+        directorResult.resolvedSlot === "duo_both" &&
+        preparedSelfie2Buffer &&
+        directorResult.selfie2FaceBox
+      ) {
+        try {
+          const headCrop2 = await cropHeadPortraitForAddition({
+            sourceBuffer: preparedSelfie2Buffer,
+            faceBox: directorResult.selfie2FaceBox,
+            userId: job.userId,
+            jobId: job.id,
+            label: "selfie2",
+            workDir,
+          });
+          if (headCrop2) {
+            fluxSelfie2Url = headCrop2.publicUrl;
+            tracer.addImagePrep({
+              label: "selfie2_headcrop",
+              sourceUrl: preparedSelfie2Url ?? rawSelfie2Url ?? "",
+              preparedUrl: headCrop2.publicUrl,
+              r2Key: headCrop2.r2Key,
+              width: headCrop2.width,
+              height: headCrop2.height,
+              bytes: headCrop2.buffer.length,
+            });
+          }
+        } catch (cropErr) {
+          console.warn(
+            `[pipeline] Non-fatal selfie2 head-crop failed for job ${job.id}:`,
+            cropErr instanceof Error ? cropErr.message : cropErr
+          );
+        }
+      }
+      await tracer.flush();
+    }
+
     // Ordered FLUX.2 image_urls: [templateMaster?, selfie1, selfie2?]
     const orderedFluxUrls = [
       baseAnnotation?.r2Url,
-      preparedSelfie1Url,
-      directorResult.resolvedSlot === "duo_both" ? preparedSelfie2Url : undefined,
+      fluxSelfie1Url,
+      directorResult.resolvedSlot === "duo_both" ? fluxSelfie2Url : undefined,
     ].filter((u): u is string => Boolean(u && u.trim().length > 0));
 
     // Step 1: Stylized face-locked image generation
+    currentStage = "image_generation";
+    tracer.setStage(currentStage);
+    const stageImageStart = Date.now();
+    tracer.addEvent({
+      stage: "image_generation",
+      status: "started",
+      timestamp: new Date(stageImageStart).toISOString(),
+    });
+
     if (job.outputType === "selfie_pack") {
       const outputUrls: string[] = [];
       const selfieProgressSteps = [25, 40, 55, 70, 85];
@@ -204,21 +441,70 @@ export async function processJob(jobId: string): Promise<void> {
       for (let i = 0; i < 5; i++) {
         const prompt =
           directorResult.fluxPrompts[i] ?? directorResult.fluxPrompts[0];
+        let lastRecordedCall: ImageGenerationDebugCall | null = null;
+
         const generated = await withRetry(
-          () =>
-            imageProvider.generateImage({
-              referenceImageUrl: preparedSelfie1Url,
-              imageUrls: orderedFluxUrls,
-              prompt,
-              negativePrompt: template.negativePrompt,
-              variationIndex: i,
-              seed: 12000 + i * 733,
-              targetAspectRatio,
-              workDir: workDir!,
-              gradientFrom: template.gradientFrom,
-              gradientTo: template.gradientTo,
-              accentHex: template.accentHex,
-            }),
+          async (attempt) => {
+            const attemptStart = Date.now();
+            try {
+              const res = await imageProvider.generateImage({
+                referenceImageUrl: fluxSelfie1Url,
+                imageUrls: orderedFluxUrls,
+                prompt,
+                negativePrompt: template.negativePrompt,
+                variationIndex: i,
+                seed: 12000 + i * 733,
+                targetAspectRatio,
+                placementAction,
+                expectedTotalPeople,
+                frozenCastCount:
+                  placementAction === "add" ? baseCharacterCount : undefined,
+                workDir: workDir!,
+                gradientFrom: template.gradientFrom,
+                gradientTo: template.gradientTo,
+                accentHex: template.accentHex,
+              });
+              const callDebug: ImageGenerationDebugCall = {
+                kind: "selfie_pack",
+                variationIndex: i,
+                attempt,
+                provider: res.debug?.provider ?? imageProvider.name,
+                model: res.debug?.model ?? workerConfig.falImageModel,
+                directorPrompt: res.debug?.directorPrompt ?? prompt,
+                finalPrompt: res.debug?.finalPrompt ?? prompt,
+                guardrailApplied: res.debug?.guardrailApplied ?? false,
+                requestPayload: res.debug?.requestPayload ?? {},
+                falRequestId: res.debug?.falRequestId ?? null,
+                rawResponse: res.debug?.rawResponse,
+                remoteUrl: res.remoteUrl ?? null,
+                latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
+              };
+              lastRecordedCall = callDebug;
+              tracer?.addImageGenerationCall(callDebug);
+              return res;
+            } catch (err) {
+              const pDebug = (err as ProviderErrorWithDebug).providerDebug as
+                | ImageGenerationDebugMetadata
+                | undefined;
+              tracer?.addImageGenerationCall({
+                kind: "selfie_pack",
+                variationIndex: i,
+                attempt,
+                provider: pDebug?.provider ?? imageProvider.name,
+                model: pDebug?.model ?? workerConfig.falImageModel,
+                directorPrompt: pDebug?.directorPrompt ?? prompt,
+                finalPrompt: pDebug?.finalPrompt ?? prompt,
+                guardrailApplied: pDebug?.guardrailApplied ?? false,
+                requestPayload: pDebug?.requestPayload ?? {},
+                falRequestId: pDebug?.falRequestId ?? null,
+                rawResponse: pDebug?.rawResponse,
+                latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
+                error: serializeDebugError(err),
+              });
+              await tracer?.flush();
+              throw err;
+            }
+          },
           {
             maxRetries: 2,
             baseDelayMs: 1200,
@@ -233,6 +519,84 @@ export async function processJob(jobId: string): Promise<void> {
           await downloadUrlToFile(generated.remoteUrl, localPath);
         }
 
+        // Addition Mode QA check: verify expected headcount, zero duplication, and preserved background.
+        // If the first render collapsed or duplicated the cast, perform one corrective retry.
+        if (
+          placementAction === "add" &&
+          !workerConfig.aiMockMode &&
+          baseCharacterCount >= 1
+        ) {
+          const firstBuffer = await fs.readFile(localPath);
+          const qa = await verifyAddedCastOutput({
+            imageBuffer: firstBuffer,
+            expectedPersonCount: expectedTotalPeople,
+            baseCharacterCount,
+          });
+          if (qa && !qa.passed) {
+            console.warn(
+              `[pipeline] Add-mode QA failed on selfie-${i + 1} for job ${job.id} (detected=${qa.detectedPersonCount}/${qa.expectedPersonCount}, dup=${qa.hasDuplicatePerson}, bg=${qa.backgroundPreserved}): ${qa.issueSummary ?? "retrying"}`
+            );
+            tracer.addEvent({
+              stage: "image_generation",
+              status: "started",
+              timestamp: new Date().toISOString(),
+              details: {
+                qaRetryForVariation: i,
+                detectedPersonCount: qa.detectedPersonCount,
+                expectedPersonCount: qa.expectedPersonCount,
+                hasDuplicatePerson: qa.hasDuplicatePerson,
+                backgroundPreserved: qa.backgroundPreserved,
+                issueSummary: qa.issueSummary,
+              },
+            });
+            try {
+              const correctivePrompt = `Pull the wide-angle camera further back so ALL ${expectedTotalPeople} DISTINCT people fit cleanly in two staggered rows with ZERO replacement and ZERO duplicate faces (keep all ${baseCharacterCount} original @image1 characters untouched in the back/middle row and add the ${addedCount} new customer(s) in the front row, preserving the exact @image1 villa, skyline, and hillside landmarks). ${prompt}`;
+              const retryStart = Date.now();
+              const retryRes = await imageProvider.generateImage({
+                referenceImageUrl: fluxSelfie1Url,
+                imageUrls: orderedFluxUrls,
+                prompt: correctivePrompt,
+                negativePrompt: template.negativePrompt,
+                variationIndex: i,
+                seed: 12000 + i * 733 + 7919,
+                targetAspectRatio,
+                placementAction,
+                expectedTotalPeople,
+                frozenCastCount: baseCharacterCount,
+                workDir: workDir!,
+                gradientFrom: template.gradientFrom,
+                gradientTo: template.gradientTo,
+                accentHex: template.accentHex,
+              });
+              const retryCallDebug: ImageGenerationDebugCall = {
+                kind: "selfie_pack",
+                variationIndex: i,
+                attempt: 99,
+                provider: retryRes.debug?.provider ?? imageProvider.name,
+                model: retryRes.debug?.model ?? workerConfig.falImageModel,
+                directorPrompt: retryRes.debug?.directorPrompt ?? correctivePrompt,
+                finalPrompt: retryRes.debug?.finalPrompt ?? correctivePrompt,
+                guardrailApplied: retryRes.debug?.guardrailApplied ?? false,
+                requestPayload: retryRes.debug?.requestPayload ?? {},
+                falRequestId: retryRes.debug?.falRequestId ?? null,
+                rawResponse: retryRes.debug?.rawResponse,
+                remoteUrl: retryRes.remoteUrl ?? null,
+                latencyMs: retryRes.debug?.latencyMs ?? Date.now() - retryStart,
+              };
+              lastRecordedCall = retryCallDebug;
+              tracer.addImageGenerationCall(retryCallDebug);
+              if (retryRes.remoteUrl) {
+                await downloadUrlToFile(retryRes.remoteUrl, localPath);
+              }
+            } catch (qaRetryErr) {
+              console.warn(
+                `[pipeline] Non-fatal Add-mode QA retry failed on selfie-${i + 1} for job ${job.id}; keeping initial render:`,
+                qaRetryErr instanceof Error ? qaRetryErr.message : qaRetryErr
+              );
+            }
+          }
+        }
+
         const r2Key = `outputs/${job.userId}/${job.id}/selfie-${i + 1}.png`;
         const uploaded = await uploadFileToR2({
           key: r2Key,
@@ -241,10 +605,31 @@ export async function processJob(jobId: string): Promise<void> {
         });
         outputUrls.push(uploaded.publicUrl);
 
+        if (lastRecordedCall !== null) {
+          const callRef = lastRecordedCall as ImageGenerationDebugCall;
+          callRef.r2Key = r2Key;
+          callRef.uploadedUrl = uploaded.publicUrl;
+        }
+        await tracer.flush();
+
         await updateJob(job.id, {
           progress: selfieProgressSteps[i] ?? 85,
         });
       }
+
+      tracer.addEvent({
+        stage: "image_generation",
+        status: "completed",
+        timestamp: new Date().toISOString(),
+        durationMs: Date.now() - stageImageStart,
+        details: { outputCount: outputUrls.length },
+      });
+      tracer.setOutputs({
+        outputUrls,
+        thumbnailUrl: outputUrls[0],
+      });
+      tracer.markCompleted();
+      await tracer.flush();
 
       const completedAt = new Date().toISOString();
       await updateJob(job.id, {
@@ -266,21 +651,69 @@ export async function processJob(jobId: string): Promise<void> {
 
     // Video jobs: generate 1 stylized hero image first
     const heroPrompt = directorResult.fluxPrompts[0];
+    let lastHeroCall: ImageGenerationDebugCall | null = null;
     const heroResult = await withRetry(
-      () =>
-        imageProvider.generateImage({
-          referenceImageUrl: preparedSelfie1Url,
-          imageUrls: orderedFluxUrls,
-          prompt: heroPrompt,
-          negativePrompt: template.negativePrompt,
-          variationIndex: 0,
-          seed: 42424,
-          targetAspectRatio,
-          workDir: workDir!,
-          gradientFrom: template.gradientFrom,
-          gradientTo: template.gradientTo,
-          accentHex: template.accentHex,
-        }),
+      async (attempt) => {
+        const attemptStart = Date.now();
+        try {
+          const res = await imageProvider.generateImage({
+            referenceImageUrl: fluxSelfie1Url,
+            imageUrls: orderedFluxUrls,
+            prompt: heroPrompt,
+            negativePrompt: template.negativePrompt,
+            variationIndex: 0,
+            seed: 42424,
+            targetAspectRatio,
+            placementAction,
+            expectedTotalPeople,
+            frozenCastCount:
+              placementAction === "add" ? baseCharacterCount : undefined,
+            workDir: workDir!,
+            gradientFrom: template.gradientFrom,
+            gradientTo: template.gradientTo,
+            accentHex: template.accentHex,
+          });
+          const callDebug: ImageGenerationDebugCall = {
+            kind: "hero_image",
+            variationIndex: 0,
+            attempt,
+            provider: res.debug?.provider ?? imageProvider.name,
+            model: res.debug?.model ?? workerConfig.falImageModel,
+            directorPrompt: res.debug?.directorPrompt ?? heroPrompt,
+            finalPrompt: res.debug?.finalPrompt ?? heroPrompt,
+            guardrailApplied: res.debug?.guardrailApplied ?? false,
+            requestPayload: res.debug?.requestPayload ?? {},
+            falRequestId: res.debug?.falRequestId ?? null,
+            rawResponse: res.debug?.rawResponse,
+            remoteUrl: res.remoteUrl ?? null,
+            latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
+          };
+          lastHeroCall = callDebug;
+          tracer?.addImageGenerationCall(callDebug);
+          return res;
+        } catch (err) {
+          const pDebug = (err as ProviderErrorWithDebug).providerDebug as
+            | ImageGenerationDebugMetadata
+            | undefined;
+          tracer?.addImageGenerationCall({
+            kind: "hero_image",
+            variationIndex: 0,
+            attempt,
+            provider: pDebug?.provider ?? imageProvider.name,
+            model: pDebug?.model ?? workerConfig.falImageModel,
+            directorPrompt: pDebug?.directorPrompt ?? heroPrompt,
+            finalPrompt: pDebug?.finalPrompt ?? heroPrompt,
+            guardrailApplied: pDebug?.guardrailApplied ?? false,
+            requestPayload: pDebug?.requestPayload ?? {},
+            falRequestId: pDebug?.falRequestId ?? null,
+            rawResponse: pDebug?.rawResponse,
+            latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
+            error: serializeDebugError(err),
+          });
+          await tracer?.flush();
+          throw err;
+        }
+      },
       {
         maxRetries: 2,
         baseDelayMs: 1200,
@@ -295,17 +728,121 @@ export async function processJob(jobId: string): Promise<void> {
       await downloadUrlToFile(heroResult.remoteUrl, heroLocalPath);
     }
 
+    if (
+      placementAction === "add" &&
+      !workerConfig.aiMockMode &&
+      baseCharacterCount >= 1
+    ) {
+      const heroBuffer = await fs.readFile(heroLocalPath);
+      const heroQa = await verifyAddedCastOutput({
+        imageBuffer: heroBuffer,
+        expectedPersonCount: expectedTotalPeople,
+        baseCharacterCount,
+      });
+      if (heroQa && !heroQa.passed) {
+        console.warn(
+          `[pipeline] Add-mode QA failed on hero image for job ${job.id} (detected=${heroQa.detectedPersonCount}/${heroQa.expectedPersonCount}, dup=${heroQa.hasDuplicatePerson}, bg=${heroQa.backgroundPreserved}): ${heroQa.issueSummary ?? "retrying"}`
+        );
+        tracer.addEvent({
+          stage: "image_generation",
+          status: "started",
+          timestamp: new Date().toISOString(),
+          details: {
+            qaRetryForHero: true,
+            detectedPersonCount: heroQa.detectedPersonCount,
+            expectedPersonCount: heroQa.expectedPersonCount,
+            hasDuplicatePerson: heroQa.hasDuplicatePerson,
+            backgroundPreserved: heroQa.backgroundPreserved,
+            issueSummary: heroQa.issueSummary,
+          },
+        });
+        try {
+          const correctiveHeroPrompt = `Pull the wide-angle camera further back so ALL ${expectedTotalPeople} DISTINCT people fit cleanly in two staggered rows with ZERO replacement and ZERO duplicate faces (keep all ${baseCharacterCount} original @image1 characters untouched in the back/middle row and add the ${addedCount} new customer(s) in the front row, preserving the exact @image1 landmarks). ${heroPrompt}`;
+          const retryStart = Date.now();
+          const retryHero = await imageProvider.generateImage({
+            referenceImageUrl: fluxSelfie1Url,
+            imageUrls: orderedFluxUrls,
+            prompt: correctiveHeroPrompt,
+            negativePrompt: template.negativePrompt,
+            variationIndex: 0,
+            seed: 42424 + 7919,
+            targetAspectRatio,
+            placementAction,
+            expectedTotalPeople,
+            frozenCastCount: baseCharacterCount,
+            workDir: workDir!,
+            gradientFrom: template.gradientFrom,
+            gradientTo: template.gradientTo,
+            accentHex: template.accentHex,
+          });
+          const retryHeroDebug: ImageGenerationDebugCall = {
+            kind: "hero_image",
+            variationIndex: 0,
+            attempt: 99,
+            provider: retryHero.debug?.provider ?? imageProvider.name,
+            model: retryHero.debug?.model ?? workerConfig.falImageModel,
+            directorPrompt: retryHero.debug?.directorPrompt ?? correctiveHeroPrompt,
+            finalPrompt: retryHero.debug?.finalPrompt ?? correctiveHeroPrompt,
+            guardrailApplied: retryHero.debug?.guardrailApplied ?? false,
+            requestPayload: retryHero.debug?.requestPayload ?? {},
+            falRequestId: retryHero.debug?.falRequestId ?? null,
+            rawResponse: retryHero.debug?.rawResponse,
+            remoteUrl: retryHero.remoteUrl ?? null,
+            latencyMs: retryHero.debug?.latencyMs ?? Date.now() - retryStart,
+          };
+          lastHeroCall = retryHeroDebug;
+          tracer.addImageGenerationCall(retryHeroDebug);
+          if (retryHero.remoteUrl) {
+            await downloadUrlToFile(retryHero.remoteUrl, heroLocalPath);
+          }
+        } catch (qaRetryErr) {
+          console.warn(
+            `[pipeline] Non-fatal Add-mode hero QA retry failed for job ${job.id}; keeping initial hero:`,
+            qaRetryErr instanceof Error ? qaRetryErr.message : qaRetryErr
+          );
+        }
+      }
+    }
+
+    const heroR2Key = `outputs/${job.userId}/${job.id}/hero.png`;
     const heroUpload = await uploadFileToR2({
-      key: `outputs/${job.userId}/${job.id}/hero.png`,
+      key: heroR2Key,
       filePath: heroLocalPath,
       contentType: heroResult.contentType || "image/png",
     });
+
+    if (lastHeroCall !== null) {
+      const heroCallRef = lastHeroCall as ImageGenerationDebugCall;
+      heroCallRef.r2Key = heroR2Key;
+      heroCallRef.uploadedUrl = heroUpload.publicUrl;
+    }
+    tracer.addEvent({
+      stage: "image_generation",
+      status: "completed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stageImageStart,
+      details: { heroImageUrl: heroUpload.publicUrl },
+    });
+    tracer.setOutputs({
+      outputUrls: [],
+      heroImageUrl: heroUpload.publicUrl,
+    });
+    await tracer.flush();
 
     await updateJob(job.id, {
       progress: 30,
     });
 
     // Step 2: Reference-to-Video generation (1 clip for 5s/10s, 3 chained clips for 30s)
+    currentStage = "video_generation";
+    tracer.setStage(currentStage);
+    const stageVideoStart = Date.now();
+    tracer.addEvent({
+      stage: "video_generation",
+      status: "started",
+      timestamp: new Date(stageVideoStart).toISOString(),
+    });
+
     await updateJob(job.id, {
       status: "generating_video",
       progress: 35,
@@ -323,27 +860,65 @@ export async function processJob(jobId: string): Promise<void> {
       const klingReferenceUrls = [
         currentFrameUrl,
         destinationAnnotation?.r2Url,
-        preparedSelfie1Url,
+        fluxSelfie1Url,
         directorResult.resolvedSlot === "duo_both"
-          ? preparedSelfie2Url
+          ? fluxSelfie2Url
           : undefined,
       ].filter((u): u is string => Boolean(u && u.trim().length > 0));
 
+      let lastVideoCall: VideoGenerationDebugCall | null = null;
       const videoResult = await withRetry(
-        () =>
-          videoProvider.generateVideo({
-            imageUrl: currentFrameUrl,
-            startImageUrl: currentFrameUrl,
-            referenceImageUrls: klingReferenceUrls,
-            prompt: videoPrompt,
-            durationSeconds,
-            resolution: workerConfig.falVideoResolution,
-            targetAspectRatio,
-            clipIndex: i,
-            workDir: workDir!,
-            gradientFrom: template.gradientFrom,
-            gradientTo: template.gradientTo,
-          }),
+        async (attempt) => {
+          const attemptStart = Date.now();
+          try {
+            const res = await videoProvider.generateVideo({
+              imageUrl: currentFrameUrl,
+              startImageUrl: currentFrameUrl,
+              referenceImageUrls: klingReferenceUrls,
+              prompt: videoPrompt,
+              durationSeconds,
+              resolution: workerConfig.falVideoResolution,
+              targetAspectRatio,
+              clipIndex: i,
+              workDir: workDir!,
+              gradientFrom: template.gradientFrom,
+              gradientTo: template.gradientTo,
+            });
+            const callDebug: VideoGenerationDebugCall = {
+              clipIndex: i,
+              durationSeconds,
+              attempt,
+              provider: res.debug?.provider ?? videoProvider.name,
+              model: res.debug?.model ?? workerConfig.falVideoModel,
+              requestPayload: res.debug?.requestPayload ?? {},
+              falRequestId: res.debug?.falRequestId ?? null,
+              rawResponse: res.debug?.rawResponse,
+              remoteUrl: res.remoteUrl ?? null,
+              latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
+            };
+            lastVideoCall = callDebug;
+            tracer?.addVideoGenerationCall(callDebug);
+            return res;
+          } catch (err) {
+            const pDebug = (err as ProviderErrorWithDebug).providerDebug as
+              | VideoGenerationDebugMetadata
+              | undefined;
+            tracer?.addVideoGenerationCall({
+              clipIndex: i,
+              durationSeconds,
+              attempt,
+              provider: pDebug?.provider ?? videoProvider.name,
+              model: pDebug?.model ?? workerConfig.falVideoModel,
+              requestPayload: pDebug?.requestPayload ?? {},
+              falRequestId: pDebug?.falRequestId ?? null,
+              rawResponse: pDebug?.rawResponse,
+              latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
+              error: serializeDebugError(err),
+            });
+            await tracer?.flush();
+            throw err;
+          }
+        },
         {
           maxRetries: 2,
           baseDelayMs: 1500,
@@ -369,7 +944,13 @@ export async function processJob(jobId: string): Promise<void> {
           cacheControl: "private, max-age=86400",
         });
         currentFrameUrl = frameUpload.publicUrl;
+        if (lastVideoCall !== null) {
+          (lastVideoCall as VideoGenerationDebugCall).extractedLastFrameUrl =
+            frameUpload.publicUrl;
+        }
       }
+
+      await tracer.flush();
 
       const videoProgress =
         45 + Math.round(((i + 1) / clipDurations.length) * 30);
@@ -378,19 +959,40 @@ export async function processJob(jobId: string): Promise<void> {
       });
     }
 
+    tracer.addEvent({
+      stage: "video_generation",
+      status: "completed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stageVideoStart,
+      details: { clipCount: clipPaths.length },
+    });
+    await tracer.flush();
+
     // Step 3: FFmpeg post-processing (aspect ratio normalization + audio + optional watermark + faststart)
+    currentStage = "post_processing";
+    tracer.setStage(currentStage);
+    const stagePostStart = Date.now();
+    tracer.addEvent({
+      stage: "post_processing",
+      status: "started",
+      timestamp: new Date(stagePostStart).toISOString(),
+    });
+
     await updateJob(job.id, {
       status: "post_processing",
       progress: 80,
     });
 
     let audioPath: string | null = null;
+    let audioDownloadError: string | null = null;
     if (workerConfig.retroAudioUrl) {
       const candidateAudioPath = path.join(workDir, "retro-audio.mp3");
       try {
         await downloadUrlToFile(workerConfig.retroAudioUrl, candidateAudioPath);
         audioPath = candidateAudioPath;
       } catch (audioErr) {
+        audioDownloadError =
+          audioErr instanceof Error ? audioErr.message : String(audioErr);
         console.warn(
           "[pipeline] Optional RETRO_AUDIO_URL download failed; continuing without background mix:",
           audioErr
@@ -407,6 +1009,7 @@ export async function processJob(jobId: string): Promise<void> {
       watermark: workerConfig.enablePreviewWatermark,
     });
 
+    const finalStat = await fs.stat(finalMp4Path).catch(() => null);
     const posterPath = path.join(workDir, "thumbnail.jpg");
     await extractPosterThumbnail(finalMp4Path, posterPath);
 
@@ -422,6 +1025,32 @@ export async function processJob(jobId: string): Promise<void> {
         contentType: "image/jpeg",
       }),
     ]);
+
+    tracer.setPostProcessing({
+      clipCount: clipPaths.length,
+      aspectRatio: targetAspectRatio,
+      retroAudioUrlConfigured: Boolean(workerConfig.retroAudioUrl),
+      audioMixed: Boolean(audioPath),
+      audioDownloadError,
+      watermarkEnabled: workerConfig.enablePreviewWatermark,
+      finalVideoUrl: finalVideoUpload.publicUrl,
+      thumbnailUrl: posterUpload.publicUrl,
+      ...(finalStat ? { finalVideoBytes: finalStat.size } : {}),
+      latencyMs: Date.now() - stagePostStart,
+    });
+    tracer.addEvent({
+      stage: "post_processing",
+      status: "completed",
+      timestamp: new Date().toISOString(),
+      durationMs: Date.now() - stagePostStart,
+    });
+    tracer.setOutputs({
+      outputUrls: [finalVideoUpload.publicUrl],
+      thumbnailUrl: posterUpload.publicUrl,
+      heroImageUrl: heroUpload.publicUrl,
+    });
+    tracer.markCompleted();
+    await tracer.flush();
 
     await updateJob(job.id, {
       progress: 92,
@@ -449,8 +1078,9 @@ export async function processJob(jobId: string): Promise<void> {
     const safeMessage = rawMessage.slice(0, 400);
     console.error(`[pipeline] Job ${jobId} permanently failed:`, error);
 
+    let refundResult: { refunded: boolean; creditsRefunded: number } | undefined;
     try {
-      const refundResult = await markJobFailedAndRefund(jobId, safeMessage);
+      refundResult = await markJobFailedAndRefund(jobId, safeMessage);
       console.log(
         `[pipeline] Job ${jobId} marked failed. Refunded: ${refundResult.refunded} (${refundResult.creditsRefunded} credits)`
       );
@@ -459,6 +1089,14 @@ export async function processJob(jobId: string): Promise<void> {
         `[pipeline] Failed to mark/refund job ${jobId}:`,
         refundError
       );
+    }
+
+    if (tracer) {
+      if (refundResult) {
+        tracer.setRefundResult(refundResult);
+      }
+      tracer.markFailed(currentStage, error);
+      await tracer.flush();
     }
   } finally {
     activeJobs.delete(jobId);
