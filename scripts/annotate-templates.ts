@@ -10,6 +10,7 @@ import {
   GeminiAnnotationPayloadSchema,
   TemplateAnnotationsManifestSchema,
   TemplateMetaOverrideSchema,
+  inferAspectRatioFromDimensions,
   sanitizeDetectedFaces,
   type TargetAspectRatio,
   type TemplateAnnotationEntry,
@@ -160,23 +161,7 @@ async function loadExistingManifest(): Promise<TemplateAnnotationsManifest> {
 }
 
 function inferAspectRatio(width: number, height: number): TargetAspectRatio {
-  const ratio = width / height;
-  const targets: Array<{ label: TargetAspectRatio; value: number }> = [
-    { label: "4:5", value: 4 / 5 },
-    { label: "9:16", value: 9 / 16 },
-    { label: "16:9", value: 16 / 9 },
-  ];
-
-  let best = targets[0];
-  let smallestDiff = Math.abs(ratio - best.value);
-  for (const candidate of targets.slice(1)) {
-    const diff = Math.abs(ratio - candidate.value);
-    if (diff < smallestDiff) {
-      best = candidate;
-      smallestDiff = diff;
-    }
-  }
-  return best.label;
+  return inferAspectRatioFromDimensions(width, height);
 }
 
 async function computeFileSha256(filePath: string): Promise<string> {

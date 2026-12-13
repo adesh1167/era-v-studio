@@ -18,13 +18,43 @@ function normalizeCssHex(hex: string, fallback: string): string {
 }
 
 export function getOutputDimensionsForAspectRatio(
-  aspectRatio?: TargetAspectRatio
+  aspectRatio?: TargetAspectRatio,
+  baseDimensions?: { width: number; height: number }
 ): { width: number; height: number } {
+  const toEven = (n: number) => Math.max(2, Math.round(n / 2) * 2);
   switch (aspectRatio) {
+    case "auto":
+      if (
+        baseDimensions &&
+        baseDimensions.width > 0 &&
+        baseDimensions.height > 0
+      ) {
+        const longEdge = 1350;
+        const scale = longEdge / Math.max(baseDimensions.width, baseDimensions.height);
+        return {
+          width: toEven(baseDimensions.width * scale),
+          height: toEven(baseDimensions.height * scale),
+        };
+      }
+      return { width: 1080, height: 1350 };
+    case "1:1":
+      return { width: 1080, height: 1080 };
     case "4:5":
       return { width: 1080, height: 1350 };
+    case "5:4":
+      return { width: 1350, height: 1080 };
+    case "3:4":
+      return { width: 1080, height: 1440 };
+    case "4:3":
+      return { width: 1440, height: 1080 };
+    case "2:3":
+      return { width: 1080, height: 1620 };
+    case "3:2":
+      return { width: 1620, height: 1080 };
     case "16:9":
       return { width: 1920, height: 1080 };
+    case "21:9":
+      return { width: 1920, height: 822 };
     case "9:16":
     default:
       return { width: 1080, height: 1920 };
@@ -253,6 +283,7 @@ export async function postProcessVideo(opts: {
   clipPaths: string[];
   outputPath: string;
   aspectRatio?: TargetAspectRatio;
+  baseDimensions?: { width: number; height: number };
   audioPath?: string | null;
   watermark?: boolean;
 }): Promise<void> {
@@ -260,7 +291,10 @@ export async function postProcessVideo(opts: {
     throw new Error("postProcessVideo requires at least one input clip.");
   }
 
-  const { width, height } = getOutputDimensionsForAspectRatio(opts.aspectRatio);
+  const { width, height } = getOutputDimensionsForAspectRatio(
+    opts.aspectRatio,
+    opts.baseDimensions
+  );
   const clipAudioFlags = await Promise.all(opts.clipPaths.map(hasAudioStream));
   const allClipsHaveAudio = clipAudioFlags.every(Boolean);
 

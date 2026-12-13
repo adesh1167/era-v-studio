@@ -636,6 +636,16 @@ export function GalleryClient() {
                               </button>
                             ))}
                           </div>
+
+                          {job.warningMessage ? (
+                            <div className="flex items-start gap-2 rounded-lg border border-primary-soft/30 bg-primary/10 px-3 py-2 text-[11px] text-primary-pale">
+                              <AlertTriangle
+                                className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary-light"
+                                aria-hidden="true"
+                              />
+                              <span>{job.warningMessage}</span>
+                            </div>
+                          ) : null}
                         </div>
                       ) : (
                         <p className="text-xs text-muted">

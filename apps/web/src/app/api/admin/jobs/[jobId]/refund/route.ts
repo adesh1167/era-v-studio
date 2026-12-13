@@ -57,8 +57,14 @@ export async function POST(
       const status = String(data.status ?? "queued") as JobStatus;
       const creditsCharged =
         typeof data.creditsCharged === "number" ? data.creditsCharged : 0;
+      const previousRefundedCredits =
+        typeof data.creditsRefunded === "number" ? data.creditsRefunded : 0;
+      const remainingRefundable = Math.max(
+        0,
+        creditsCharged - previousRefundedCredits
+      );
 
-      if (data.refunded) {
+      if (data.refunded || remainingRefundable <= 0) {
         return {
           refunded: false,
           alreadyRefunded: true,
@@ -68,7 +74,7 @@ export async function POST(
         };
       }
 
-      if (auth.admin.role === "support" && creditsCharged > supportCap) {
+      if (auth.admin.role === "support" && remainingRefundable > supportCap) {
         throw new SupportRefundCapError(supportCap);
       }
 
@@ -76,9 +82,9 @@ export async function POST(
       const userRef = db.collection("users").doc(userId);
       const userSnap = userId ? await tx.get(userRef) : null;
 
-      if (userSnap?.exists && creditsCharged > 0) {
+      if (userSnap?.exists && remainingRefundable > 0) {
         tx.update(userRef, {
-          credits: FieldValue.increment(creditsCharged),
+          credits: FieldValue.increment(remainingRefundable),
           updatedAt: FieldValue.serverTimestamp(),
         });
       }
@@ -86,6 +92,7 @@ export async function POST(
       const nextStatus = IN_PROGRESS_STATUSES.has(status) ? "failed" : status;
       tx.update(jobRef, {
         refunded: true,
+        creditsRefunded: previousRefundedCredits + remainingRefundable,
         status: nextStatus,
         ...(IN_PROGRESS_STATUSES.has(status)
           ? { errorMessage: "Refunded and cancelled by support." }
@@ -96,7 +103,7 @@ export async function POST(
       return {
         refunded: true,
         alreadyRefunded: false,
-        creditsRefunded: creditsCharged,
+        creditsRefunded: remainingRefundable,
         userId,
         previousStatus: status,
       };

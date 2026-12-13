@@ -50,15 +50,62 @@ function configureFal(): void {
   });
 }
 
-function getFluxImageDimensions(aspectRatio?: TargetAspectRatio): {
+function computeUnder1MpDimensions(width: number, height: number): {
+  width: number;
+  height: number;
+} {
+  const maxPixels = 1_000_000;
+  const maxEdge = 1344;
+  const scale = Math.min(
+    1,
+    Math.sqrt(maxPixels / (width * height)),
+    maxEdge / Math.max(width, height)
+  );
+  const roundTo16 = (n: number) => Math.max(256, Math.round((n * scale) / 16) * 16);
+  return {
+    width: roundTo16(width),
+    height: roundTo16(height),
+  };
+}
+
+function getFluxImageDimensions(
+  aspectRatio?: TargetAspectRatio,
+  baseDimensions?: { width: number; height: number }
+): {
   width: number;
   height: number;
 } {
   switch (aspectRatio) {
+    case "auto":
+      if (
+        baseDimensions &&
+        baseDimensions.width > 0 &&
+        baseDimensions.height > 0
+      ) {
+        return computeUnder1MpDimensions(
+          baseDimensions.width,
+          baseDimensions.height
+        );
+      }
+      return { width: 896, height: 1120 };
+    case "1:1":
+      return { width: 960, height: 960 };
+    case "5:4":
+      return { width: 1120, height: 896 };
+    case "3:4":
+      return { width: 864, height: 1152 };
+    case "4:3":
+      return { width: 1152, height: 864 };
+    case "2:3":
+      return { width: 800, height: 1200 };
+    case "3:2":
+      return { width: 1200, height: 800 };
     case "9:16":
       return { width: 720, height: 1280 };
     case "16:9":
       return { width: 1280, height: 720 };
+    case "21:9":
+      return { width: 1344, height: 576 };
     case "4:5":
     default:
       return { width: 896, height: 1120 };
@@ -142,10 +189,11 @@ function enforceFluxEditGuardrails(
   const isAdditionMode = options?.placementAction === "add";
 
   if (isAdditionMode) {
-    const hasCountAndNoReplace =
-      (lower.includes("zero duplication") || lower.includes("do not replace")) &&
-      (lower.includes("skin tone") || lower.includes("forearm"));
-    if (hasCountAndNoReplace) {
+    const hasAdditionContract =
+      trimmed.includes("CRITICAL: Render") ||
+      (lower.includes("distinct people") &&
+        (lower.includes("zero replacement") || lower.includes("zero duplication")));
+    if (hasAdditionContract) {
       return trimmed;
     }
 
@@ -158,18 +206,19 @@ function enforceFluxEditGuardrails(
         ? `all ${options.frozenCastCount} original @image1 characters`
         : "every original character from @image1";
 
-    return `${trimmed} CRITICAL: Render ${totalClause} with zero replacement and zero duplication—keep ${frozenClause} and the @image1 background landmarks 100% present and untouched, using ${identityRefs} strictly for the newly added person(s)' facial likeness, hair, and consistent skin tone in clean unbranded West Coast outfits.`;
+    return `${trimmed} Ensure ${totalClause} with zero replacement and zero duplication—keep ${frozenClause} and @image1 landmarks untouched, using ${identityRefs} strictly for the newly added person(s)' facial likeness, hair, and skin tone.`;
   }
 
   const hasFullSkinSync =
     lower.includes("forearm") ||
-    (lower.includes("skin tone") && lower.includes("hand"));
+    (lower.includes("skin tone") &&
+      (lower.includes("hand") || lower.includes("thumbs-up")));
 
   if (hasFullSkinSync) {
     return trimmed;
   }
 
-  return `${trimmed} Keep @image1's exact target outfit, all non-target companions, and background architecture unchanged, using ${identityRefs} strictly for head/facial likeness, hair, and consistent skin tone across every exposed face, neck, forearm, wrist, and hand.`;
+  return `${trimmed} Keep @image1's exact poses, all non-target companions, and background architecture unchanged, ensuring 1:1 facial likeness, hair, and consistent skin tone from ${identityRefs} across every exposed face, neck, forearm, wrist, and hand.`;
 }
 
 export class FalImageProvider implements ImageProvider {
@@ -186,7 +235,11 @@ export class FalImageProvider implements ImageProvider {
 
     const seed = input.seed ?? 10000 + input.variationIndex * 997;
     const isEditEndpoint = this.model.includes("/edit");
-    const imageSize = getFluxImageDimensions(input.targetAspectRatio);
+    const isNanoBananaEndpoint = this.model.includes("nano-banana");
+    const imageSize = getFluxImageDimensions(
+      input.targetAspectRatio,
+      input.baseImageDimensions
+    );
     const orderedImageUrls =
       input.imageUrls && input.imageUrls.length > 0
         ? input.imageUrls
@@ -201,20 +254,29 @@ export class FalImageProvider implements ImageProvider {
       : input.prompt;
     const guardrailApplied = finalPrompt !== input.prompt.trim();
 
-    const payload: Record<string, unknown> = isEditEndpoint
+    const payload: Record<string, unknown> = isNanoBananaEndpoint
       ? {
           image_urls: orderedImageUrls,
           prompt: finalPrompt,
-          seed,
-          image_size: imageSize,
+          aspect_ratio: input.targetAspectRatio ?? "auto",
+          resolution: workerConfig.falImageAdditionResolution || "1K",
+          num_images: 1,
+          output_format: "png",
         }
-      : {
-          reference_image_url: orderedImageUrls[0],
-          prompt: finalPrompt,
-          negative_prompt: input.negativePrompt,
-          seed,
-          image_size: imageSize,
-        };
+      : isEditEndpoint
+        ? {
+            image_urls: orderedImageUrls,
+            prompt: finalPrompt,
+            seed,
+            image_size: imageSize,
+          }
+        : {
+            reference_image_url: orderedImageUrls[0],
+            prompt: finalPrompt,
+            negative_prompt: input.negativePrompt,
+            seed,
+            image_size: imageSize,
+          };
 
     const startMs = Date.now();
     try {
@@ -316,7 +378,7 @@ export class FalVideoProvider implements VideoProvider {
           prompt: input.prompt,
           duration: String(input.durationSeconds),
           resolution,
-          ...(input.targetAspectRatio
+          ...(input.targetAspectRatio && input.targetAspectRatio !== "auto"
             ? { aspect_ratio: input.targetAspectRatio }
             : {}),
         }

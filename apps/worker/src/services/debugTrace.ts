@@ -234,6 +234,7 @@ export class JobDebugTracer {
         aiMockMode: workerConfig.aiMockMode,
         geminiDirectorModel: workerConfig.geminiDirectorModel,
         falImageModel: workerConfig.falImageModel,
+        falImageAdditionModel: workerConfig.falImageAdditionModel,
         falVideoModel: workerConfig.falVideoModel,
         falVideoResolution: workerConfig.falVideoResolution,
         enablePreviewWatermark: workerConfig.enablePreviewWatermark,

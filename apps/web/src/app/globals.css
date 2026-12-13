@@ -234,7 +234,7 @@ body {
 }
 
 /* Accessible visually-hidden utility */
-.visually-hidden:where(:not(:focus-within, :active)) {
+.visually-hidden {
   position: absolute !important;
   clip-path: inset(50%) !important;
   overflow: hidden !important;

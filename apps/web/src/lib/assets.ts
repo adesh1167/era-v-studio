@@ -1,4 +1,7 @@
-import type { RetroTemplate } from "@retro-studio/shared";
+import {
+  inferAspectRatioFromDimensions,
+  type RetroTemplate,
+} from "@retro-studio/shared";
 
 export interface AssetSlotEntry {
   id: string;
@@ -271,6 +274,15 @@ export function getTemplateAssetForTemplate(
   template: RetroTemplate
 ): AssetSlotEntry {
   const base = getTemplateAsset(template.assetSlotId);
+  const resolvedAspectRatio =
+    template.defaultAspectRatio && template.defaultAspectRatio !== "auto"
+      ? template.defaultAspectRatio
+      : template.annotations?.base?.width && template.annotations?.base?.height
+        ? inferAspectRatioFromDimensions(
+            template.annotations.base.width,
+            template.annotations.base.height
+          )
+        : undefined;
   return {
     ...base,
     ...(template.previewImageUrl
@@ -279,9 +291,7 @@ export function getTemplateAssetForTemplate(
     ...(template.previewVideoUrl
       ? { videoSrc: template.previewVideoUrl }
       : {}),
-    ...(template.defaultAspectRatio
-      ? { aspectRatio: template.defaultAspectRatio }
-      : {}),
+    ...(resolvedAspectRatio ? { aspectRatio: resolvedAspectRatio } : {}),
   };
 }
 

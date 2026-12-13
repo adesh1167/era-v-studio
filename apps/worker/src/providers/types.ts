@@ -11,6 +11,7 @@ export interface ImageGenerationInput {
   variationIndex: number;
   seed?: number;
   targetAspectRatio?: TargetAspectRatio;
+  baseImageDimensions?: { width: number; height: number };
   placementAction?: CharacterPlacementAction;
   expectedTotalPeople?: number;
   frozenCastCount?: number;
@@ -60,6 +61,7 @@ export interface VideoGenerationInput {
   durationSeconds: 5 | 10;
   resolution?: string;
   targetAspectRatio?: TargetAspectRatio;
+  baseImageDimensions?: { width: number; height: number };
   clipIndex: number;
   workDir: string;
   gradientFrom: string;

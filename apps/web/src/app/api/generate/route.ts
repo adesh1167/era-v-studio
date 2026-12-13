@@ -50,39 +50,49 @@ class InsufficientCreditsError extends Error {
   }
 }
 
-function isValidImageMagicBytes(buf: Buffer, mimeType: string): boolean {
+type AllowedImageMime = "image/jpeg" | "image/png" | "image/webp";
+
+function detectImageMimeFromMagicBytes(buf: Buffer): AllowedImageMime | null {
   if (buf.length < 12) {
-    return false;
+    return null;
   }
 
-  if (mimeType === "image/jpeg") {
-    return buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
+    return "image/jpeg";
   }
 
-  if (mimeType === "image/png") {
-    return (
-      buf[0] === 0x89 &&
-      buf[1] === 0x50 &&
-      buf[2] === 0x4e &&
-      buf[3] === 0x47 &&
-      buf[4] === 0x0d &&
-      buf[5] === 0x0a &&
-      buf[6] === 0x1a &&
-      buf[7] === 0x0a
-    );
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return "image/png";
   }
 
-  if (mimeType === "image/webp") {
-    return (
-      buf.toString("ascii", 0, 4) === "RIFF" &&
-      buf.toString("ascii", 8, 12) === "WEBP"
-    );
+  if (
+    buf.toString("ascii", 0, 4) === "RIFF" &&
+    buf.toString("ascii", 8, 12) === "WEBP"
+  ) {
+    return "image/webp";
   }
 
-  return false;
+  return null;
 }
 
-function getExtensionForMime(mimeType: string): "jpg" | "png" | "webp" {
+function normalizeDeclaredImageMime(rawType: string): string {
+  const normalized = rawType.trim().toLowerCase();
+  if (normalized === "image/jpg") {
+    return "image/jpeg";
+  }
+  return normalized;
+}
+
+function getExtensionForMime(mimeType: AllowedImageMime): "jpg" | "png" | "webp" {
   switch (mimeType) {
     case "image/png":
       return "png";
@@ -96,7 +106,10 @@ function getExtensionForMime(mimeType: string): "jpg" | "png" | "webp" {
 async function validateUploadedSelfie(
   entry: FormDataEntryValue | null,
   label: string
-): Promise<{ ok: true; file: File; buffer: Buffer } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; file: File; buffer: Buffer; mimeType: AllowedImageMime }
+  | { ok: false; error: string }
+> {
   if (!(entry instanceof File)) {
     return { ok: false, error: `${label} image file is required.` };
   }
@@ -106,20 +119,31 @@ async function validateUploadedSelfie(
       error: `${label} file must be between 1 byte and 10 MB.`,
     };
   }
-  if (!ALLOWED_MIME_TYPES.has(entry.type)) {
+  const declaredType = normalizeDeclaredImageMime(entry.type);
+  if (
+    declaredType &&
+    declaredType !== "application/octet-stream" &&
+    !ALLOWED_MIME_TYPES.has(declaredType)
+  ) {
     return {
       ok: false,
       error: `${label}: Only JPEG, PNG, and WebP images are supported.`,
     };
   }
   const buffer = Buffer.from(await entry.arrayBuffer());
-  if (!isValidImageMagicBytes(buffer, entry.type)) {
+  const detectedMime = detectImageMimeFromMagicBytes(buffer);
+  if (
+    !detectedMime ||
+    (declaredType &&
+      declaredType !== "application/octet-stream" &&
+      declaredType !== detectedMime)
+  ) {
     return {
       ok: false,
       error: `${label}: Uploaded file contents do not match a valid JPEG, PNG, or WebP image.`,
     };
   }
-  return { ok: true, file: entry, buffer };
+  return { ok: true, file: entry, buffer, mimeType: detectedMime };
 }
 
 function getCouplesExtraCredits(): number {
@@ -356,9 +380,9 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: selfie1Check.error }, { status: 400 });
   }
   const fileBuffer = selfie1Check.buffer;
-  const selfie1File = selfie1Check.file;
+  const selfie1MimeType = selfie1Check.mimeType;
 
-  let selfie2File: File | null = null;
+  let selfie2MimeType: AllowedImageMime | null = null;
   let selfie2Buffer: Buffer | null = null;
   if (characterSlot === "duo_both" || selfie2Entry instanceof File) {
     const selfie2Check = await validateUploadedSelfie(
@@ -371,7 +395,7 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    selfie2File = selfie2Check.file;
+    selfie2MimeType = selfie2Check.mimeType;
     selfie2Buffer = selfie2Check.buffer;
   }
 
@@ -396,11 +420,11 @@ export async function POST(req: NextRequest) {
     getTemplateTargetAspectRatio(template.id, outputType);
   const jobRef = adminDb.collection("jobs").doc();
   const jobId = jobRef.id;
-  const ext = getExtensionForMime(selfie1File.type);
+  const ext = getExtensionForMime(selfie1MimeType);
   const rawImageKey = `uploads/raw/${decoded.uid}/${jobId}.${ext}`;
   const rawImageUrl = getR2PublicUrl(rawImageKey);
 
-  const ext2 = selfie2File ? getExtensionForMime(selfie2File.type) : null;
+  const ext2 = selfie2MimeType ? getExtensionForMime(selfie2MimeType) : null;
   const rawSelfieKey2 = ext2
     ? `uploads/raw/${decoded.uid}/${jobId}-2.${ext2}`
     : undefined;
@@ -474,15 +498,15 @@ export async function POST(req: NextRequest) {
     await uploadBufferToR2({
       key: rawImageKey,
       body: fileBuffer,
-      contentType: selfie1File.type,
+      contentType: selfie1MimeType,
       cacheControl: "private, max-age=86400",
     });
 
-    if (rawSelfieKey2 && selfie2Buffer && selfie2File) {
+    if (rawSelfieKey2 && selfie2Buffer && selfie2MimeType) {
       await uploadBufferToR2({
         key: rawSelfieKey2,
         body: selfie2Buffer,
-        contentType: selfie2File.type,
+        contentType: selfie2MimeType,
         cacheControl: "private, max-age=86400",
       });
     }

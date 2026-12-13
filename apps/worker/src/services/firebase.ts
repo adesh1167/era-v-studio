@@ -104,7 +104,11 @@ function mapDocToGenerationJob(
       typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : undefined,
     errorMessage:
       typeof data.errorMessage === "string" ? data.errorMessage : undefined,
+    warningMessage:
+      typeof data.warningMessage === "string" ? data.warningMessage : undefined,
     refunded: Boolean(data.refunded),
+    creditsRefunded:
+      typeof data.creditsRefunded === "number" ? data.creditsRefunded : undefined,
     createdAt: toIsoString(data.createdAt),
     updatedAt: toIsoString(data.updatedAt),
     completedAt: data.completedAt ? toIsoString(data.completedAt) : undefined,
@@ -214,9 +218,14 @@ export async function markJobFailedAndRefund(
     const alreadyRefunded = Boolean(data.refunded);
     const creditsCharged =
       typeof data.creditsCharged === "number" ? data.creditsCharged : 0;
+    const previousRefundedCredits =
+      typeof data.creditsRefunded === "number" ? data.creditsRefunded : 0;
+    const remainingRefundable = alreadyRefunded
+      ? 0
+      : Math.max(0, creditsCharged - previousRefundedCredits);
     const userId = typeof data.userId === "string" ? data.userId.trim() : "";
 
-    const shouldRefund = !alreadyRefunded && creditsCharged > 0 && Boolean(userId);
+    const shouldRefund = remainingRefundable > 0 && Boolean(userId);
     const nowIso = new Date().toISOString();
 
     if (shouldRefund) {
@@ -225,7 +234,7 @@ export async function markJobFailedAndRefund(
 
       if (userSnap.exists) {
         tx.update(userRef, {
-          credits: FieldValue.increment(creditsCharged),
+          credits: FieldValue.increment(remainingRefundable),
           updatedAt: FieldValue.serverTimestamp(),
         });
       } else {
@@ -234,7 +243,7 @@ export async function markJobFailedAndRefund(
           email: String(data.userEmail ?? ""),
           displayName: null,
           photoURL: null,
-          credits: creditsCharged,
+          credits: remainingRefundable,
           createdAt: FieldValue.serverTimestamp(),
           updatedAt: FieldValue.serverTimestamp(),
         });
@@ -244,10 +253,11 @@ export async function markJobFailedAndRefund(
         status: "failed",
         errorMessage,
         refunded: true,
+        creditsRefunded: previousRefundedCredits + remainingRefundable,
         updatedAt: nowIso,
       });
 
-      return { refunded: true, creditsRefunded: creditsCharged };
+      return { refunded: true, creditsRefunded: remainingRefundable };
     }
 
     tx.update(jobRef, {
@@ -257,6 +267,103 @@ export async function markJobFailedAndRefund(
     });
 
     return { refunded: false, creditsRefunded: 0 };
+  });
+}
+
+/**
+ * Atomically marks a job as completed and optionally issues a bounded partial credit refund
+ * (e.g., 1 credit refunded when a 5-image pack completes with 3/5 images).
+ */
+export async function completeJobWithOptionalPartialRefund(params: {
+  jobId: string;
+  outputUrls: string[];
+  thumbnailUrl?: string;
+  completedAt: string;
+  warningMessage?: string;
+  partialRefundCredits?: number;
+}): Promise<{ refunded: boolean; creditsRefunded: number }> {
+  const db = getAdminDb();
+  const jobRef = db.collection("jobs").doc(params.jobId);
+  const requestedRefund = Math.max(
+    0,
+    Math.floor(params.partialRefundCredits ?? 0)
+  );
+
+  return db.runTransaction(async (tx: Transaction) => {
+    const jobSnap = await tx.get(jobRef);
+    if (!jobSnap.exists) {
+      return { refunded: false, creditsRefunded: 0 };
+    }
+
+    const data = jobSnap.data() ?? {};
+    const alreadyFullyRefunded = Boolean(data.refunded);
+    const creditsCharged =
+      typeof data.creditsCharged === "number" ? data.creditsCharged : 0;
+    const previousRefundedCredits = alreadyFullyRefunded
+      ? creditsCharged
+      : typeof data.creditsRefunded === "number"
+        ? data.creditsRefunded
+        : 0;
+    const remainingRefundable = Math.max(
+      0,
+      creditsCharged - previousRefundedCredits
+    );
+    const userId = typeof data.userId === "string" ? data.userId.trim() : "";
+    const creditsToRefund = userId
+      ? Math.min(requestedRefund, remainingRefundable)
+      : 0;
+
+    const nowIso = new Date().toISOString();
+
+    if (creditsToRefund > 0) {
+      const userRef = db.collection("users").doc(userId);
+      const userSnap = await tx.get(userRef);
+
+      if (userSnap.exists) {
+        tx.update(userRef, {
+          credits: FieldValue.increment(creditsToRefund),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      } else {
+        tx.set(userRef, {
+          uid: userId,
+          email: String(data.userEmail ?? ""),
+          displayName: null,
+          photoURL: null,
+          credits: creditsToRefund,
+          createdAt: FieldValue.serverTimestamp(),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
+    }
+
+    const totalRefunded = previousRefundedCredits + creditsToRefund;
+    const jobPatch: Record<string, unknown> = {
+      status: "completed",
+      progress: 100,
+      outputUrls: params.outputUrls,
+      completedAt: params.completedAt,
+      updatedAt: nowIso,
+    };
+    if (params.thumbnailUrl !== undefined) {
+      jobPatch.thumbnailUrl = params.thumbnailUrl;
+    }
+    if (params.warningMessage !== undefined) {
+      jobPatch.warningMessage = params.warningMessage;
+    }
+    if (creditsToRefund > 0) {
+      jobPatch.creditsRefunded = totalRefunded;
+      if (creditsCharged > 0 && totalRefunded >= creditsCharged) {
+        jobPatch.refunded = true;
+      }
+    }
+
+    tx.update(jobRef, jobPatch);
+
+    return {
+      refunded: creditsToRefund > 0,
+      creditsRefunded: creditsToRefund,
+    };
   });
 }
 

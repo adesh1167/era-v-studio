@@ -96,12 +96,7 @@ export async function POST(
           templateId,
           role,
           sourceR2Key: resolvedSourceKey,
-          ...(defaultAspectRatio || template.defaultAspectRatio
-            ? {
-                defaultAspectRatio:
-                  defaultAspectRatio ?? template.defaultAspectRatio,
-              }
-            : {}),
+          ...(defaultAspectRatio ? { defaultAspectRatio } : {}),
         }),
         signal: AbortSignal.timeout(60_000),
       }

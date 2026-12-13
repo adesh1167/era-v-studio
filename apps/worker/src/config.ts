@@ -34,6 +34,12 @@ export const workerConfig = {
   falKey: process.env.FAL_KEY?.trim() || "",
   falImageModel:
     process.env.FAL_IMAGE_MODEL?.trim() || "fal-ai/flux-2-pro/edit",
+  falImageAdditionModel:
+    process.env.FAL_IMAGE_ADDITION_MODEL?.trim() ||
+    process.env.FAL_IMAGE_MODEL?.trim() ||
+    "fal-ai/flux-2-pro/edit",
+  falImageAdditionResolution:
+    process.env.FAL_IMAGE_ADDITION_RESOLUTION?.trim() || "1K",
   falVideoModel:
     process.env.FAL_VIDEO_MODEL?.trim() ||
     "kling/v4/flash/reference-to-video",

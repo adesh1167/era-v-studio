@@ -4,7 +4,6 @@
 
 import {
   useEffect,
-  useId,
   useRef,
   useState,
   type ChangeEvent,
@@ -115,14 +114,94 @@ const ADDITION_SLOT_OPTIONS: Array<{
   { value: "duo_both", label: "Couples Mode (Add 2 — 1 Each Side)" },
 ];
 
-function validateSelfieFile(file: File): string | null {
-  if (!ALLOWED_TYPES.has(file.type)) {
-    return "Please upload a JPEG, PNG, or WebP portrait image.";
+type SupportedSelfieMime = "image/jpeg" | "image/png" | "image/webp";
+
+function detectSelfieMimeFromBytes(
+  bytes: Uint8Array
+): SupportedSelfieMime | null {
+  if (bytes.length < 12) {
+    return null;
   }
-  if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
-    return "Image file must be under 10 MB.";
+  if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    return "image/jpeg";
+  }
+  if (
+    bytes[0] === 0x89 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x4e &&
+    bytes[3] === 0x47 &&
+    bytes[4] === 0x0d &&
+    bytes[5] === 0x0a &&
+    bytes[6] === 0x1a &&
+    bytes[7] === 0x0a
+  ) {
+    return "image/png";
+  }
+  if (
+    bytes[0] === 0x52 &&
+    bytes[1] === 0x49 &&
+    bytes[2] === 0x46 &&
+    bytes[3] === 0x46 &&
+    bytes[8] === 0x57 &&
+    bytes[9] === 0x45 &&
+    bytes[10] === 0x42 &&
+    bytes[11] === 0x50
+  ) {
+    return "image/webp";
   }
   return null;
+}
+
+async function normalizeAndValidateSelfieFile(
+  file: File
+): Promise<{ file: File } | { error: string }> {
+  if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
+    return { error: "Image file must be under 10 MB." };
+  }
+
+  let normalizedType = file.type.trim().toLowerCase();
+  if (normalizedType === "image/jpg") {
+    normalizedType = "image/jpeg";
+  }
+
+  if (ALLOWED_TYPES.has(normalizedType)) {
+    if (file.type === normalizedType) {
+      return { file };
+    }
+    return {
+      file: new File([file], file.name || "selfie.jpg", {
+        type: normalizedType,
+        lastModified: file.lastModified,
+      }),
+    };
+  }
+
+  // Android gallery/document providers sometimes omit file.type or report application/octet-stream
+  if (!normalizedType || normalizedType === "application/octet-stream") {
+    try {
+      const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+      const detectedMime = detectSelfieMimeFromBytes(header);
+      if (detectedMime) {
+        const ext =
+          detectedMime === "image/png"
+            ? "png"
+            : detectedMime === "image/webp"
+              ? "webp"
+              : "jpg";
+        const safeName = file.name?.trim() || `selfie.${ext}`;
+        return {
+          file: new File([file], safeName, {
+            type: detectedMime,
+            lastModified: file.lastModified,
+          }),
+        };
+      }
+    } catch {
+      // Fall through to validation error
+    }
+  }
+
+  return { error: "Please upload a JPEG, PNG, or WebP portrait image." };
 }
 
 type BriefingStep = 1 | 2 | 3 | 4;
@@ -158,9 +237,7 @@ function getStepIndex(job: GenerationJob): number {
 export function StudioClient() {
   const searchParams = useSearchParams();
   const { user, profile, loading: authLoading, getIdToken } = useAuth();
-  const fileInputId = useId();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
-  const fileInput2Id = useId();
   const fileInput2Ref = useRef<HTMLInputElement | null>(null);
 
   const { templates: liveTemplates, getById: getLiveTemplateById } =
@@ -213,6 +290,7 @@ export function StudioClient() {
 
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [downloadingMode, setDownloadingMode] = useState<
     "single" | "all" | "zip" | null
   >(null);
@@ -252,54 +330,63 @@ export function StudioClient() {
     };
   }, [previewUrl2]);
 
-  function applySelfieFile(slotIndex: 1 | 2, file: File | null) {
+  async function applySelfieFile(slotIndex: 1 | 2, file: File | null) {
     setFormError(null);
+    setUploadError(null);
     if (!file) {
       return;
     }
 
-    const validationError = validateSelfieFile(file);
-    if (validationError) {
-      setFormError(validationError);
+    const result = await normalizeAndValidateSelfieFile(file);
+    if ("error" in result) {
+      setUploadError(result.error);
+      setFormError(result.error);
       return;
     }
+
+    const normalizedFile = result.file;
 
     if (slotIndex === 1) {
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
       }
-      setSelectedFile(file);
-      setPreviewUrl(URL.createObjectURL(file));
+      setSelectedFile(normalizedFile);
+      setPreviewUrl(URL.createObjectURL(normalizedFile));
     } else {
       if (previewUrl2) {
         URL.revokeObjectURL(previewUrl2);
       }
-      setSelectedFile2(file);
-      setPreviewUrl2(URL.createObjectURL(file));
+      setSelectedFile2(normalizedFile);
+      setPreviewUrl2(URL.createObjectURL(normalizedFile));
     }
   }
 
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    applySelfieFile(1, e.target.files?.[0] ?? null);
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    void applySelfieFile(1, file);
   }
 
   function handleFile2Change(e: ChangeEvent<HTMLInputElement>) {
-    applySelfieFile(2, e.target.files?.[0] ?? null);
+    const file = e.target.files?.[0] ?? null;
+    e.target.value = "";
+    void applySelfieFile(2, file);
   }
 
   function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setIsDragging(false);
-    applySelfieFile(1, e.dataTransfer.files?.[0] ?? null);
+    void applySelfieFile(1, e.dataTransfer.files?.[0] ?? null);
   }
 
   function handleDrop2(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
     setIsDragging2(false);
-    applySelfieFile(2, e.dataTransfer.files?.[0] ?? null);
+    void applySelfieFile(2, e.dataTransfer.files?.[0] ?? null);
   }
 
   function clearSelfie(slotIndex?: 1 | 2) {
+    setUploadError(null);
     if (!slotIndex || slotIndex === 1) {
       if (previewUrl) {
         URL.revokeObjectURL(previewUrl);
@@ -1589,15 +1676,6 @@ export function StudioClient() {
                         className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 border-r-2 border-b-2 border-secondary-soft/60"
                       />
 
-                      <input
-                        ref={fileInputRef}
-                        id={fileInputId}
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={handleFileChange}
-                        className="sr-only"
-                      />
-
                       {previewUrl ? (
                         <div className="space-y-4">
                           {isCouplesMode ? (
@@ -1628,37 +1706,54 @@ export function StudioClient() {
                               : ""}
                             )
                           </p>
-                          <label
-                            htmlFor={fileInputId}
+                          <div
                             className={buttonStyles({
                               variant: "secondary",
                               size: "xs",
-                              className: "cursor-pointer px-4 py-2 font-semibold",
+                              className:
+                                "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
                             })}
                           >
+                            <input
+                              ref={fileInputRef}
+                              type="file"
+                              accept="image/*"
+                              aria-label="Replace reference selfie portrait"
+                              onChange={handleFileChange}
+                              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                            />
                             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
                             <span>Replace Portrait</span>
-                          </label>
+                          </div>
                         </div>
                       ) : (
-                        <label
-                          htmlFor={fileInputId}
-                          className="flex cursor-pointer flex-col items-center gap-3 py-10"
-                        >
+                        <div className="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl py-10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept="image/*"
+                            aria-label={
+                              isCouplesMode
+                                ? "Upload Subject 01 selfie portrait"
+                                : "Upload reference selfie portrait"
+                            }
+                            onChange={handleFileChange}
+                            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                          />
                           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary-soft/35 bg-primary/10 text-primary-light">
                             <Upload className="h-6 w-6" aria-hidden="true" />
                           </span>
                           <div className="space-y-1">
                             <p className="text-sm font-bold text-foreground">
                               {isCouplesMode
-                                ? "Subject 01 — Drop selfie or click to browse"
-                                : "Drop your selfie here or click to browse"}
+                                ? "Subject 01 — Drop selfie or tap to browse"
+                                : "Drop your selfie here or tap to browse"}
                             </p>
                             <p className="font-mono text-xs text-muted">
                               JPEG, PNG, OR WEBP • MAX 10 MB • AUTO-PURGED IN 24H
                             </p>
                           </div>
-                        </label>
+                        </div>
                       )}
                     </div>
 
@@ -1693,15 +1788,6 @@ export function StudioClient() {
                           className="pointer-events-none absolute right-3 bottom-3 h-4 w-4 border-r-2 border-b-2 border-primary-soft/60"
                         />
 
-                        <input
-                          ref={fileInput2Ref}
-                          id={fileInput2Id}
-                          type="file"
-                          accept="image/jpeg,image/png,image/webp"
-                          onChange={handleFile2Change}
-                          className="sr-only"
-                        />
-
                         {previewUrl2 ? (
                           <div className="space-y-4">
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-secondary-light uppercase">
@@ -1726,21 +1812,28 @@ export function StudioClient() {
                               )
                             </p>
                             <div className="flex flex-wrap items-center justify-center gap-2">
-                              <label
-                                htmlFor={fileInput2Id}
+                              <div
                                 className={buttonStyles({
                                   variant: "secondary",
                                   size: "xs",
                                   className:
-                                    "cursor-pointer px-4 py-2 font-semibold",
+                                    "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
                                 })}
                               >
+                                <input
+                                  ref={fileInput2Ref}
+                                  type="file"
+                                  accept="image/*"
+                                  aria-label="Replace Subject 02 selfie portrait"
+                                  onChange={handleFile2Change}
+                                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                                />
                                 <Upload
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
                                 />
                                 <span>Replace</span>
-                              </label>
+                              </div>
                               <Button
                                 variant="secondary"
                                 size="xs"
@@ -1755,26 +1848,40 @@ export function StudioClient() {
                             </div>
                           </div>
                         ) : (
-                          <label
-                            htmlFor={fileInput2Id}
-                            className="flex cursor-pointer flex-col items-center gap-3 py-10"
-                          >
+                          <div className="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl py-10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
+                            <input
+                              ref={fileInput2Ref}
+                              type="file"
+                              accept="image/*"
+                              aria-label="Upload Subject 02 partner selfie portrait"
+                              onChange={handleFile2Change}
+                              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                            />
                             <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-secondary-soft/35 bg-secondary/10 text-secondary-light">
                               <Users className="h-6 w-6" aria-hidden="true" />
                             </span>
                             <div className="space-y-1">
                               <p className="text-sm font-bold text-foreground">
-                                Subject 02 — Drop partner selfie or click
+                                Subject 02 — Drop partner selfie or tap
                               </p>
                               <p className="font-mono text-xs text-muted">
                                 JPEG, PNG, OR WEBP • MAX 10 MB • COUPLES MODE
                               </p>
                             </div>
-                          </label>
+                          </div>
                         )}
                       </div>
                     ) : null}
                   </div>
+
+                  {uploadError ? (
+                    <Alert
+                      variant="error"
+                      className="mt-4 px-3.5 py-2.5 text-xs"
+                    >
+                      {uploadError}
+                    </Alert>
+                  ) : null}
 
                   {/* Face-Framing Tips */}
                   <div className="mt-5 rounded-xl border border-white/10 bg-background/70 p-4">
@@ -1854,7 +1961,7 @@ export function StudioClient() {
                       return (
                         <label
                           key={option.type}
-                          className={`flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 transition ${
+                          className={`relative flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
                             selected
                               ? "hud-active-border hud-glow-card"
                               : "border-white/10 bg-background/70 hover:border-white/25"
@@ -1869,7 +1976,7 @@ export function StudioClient() {
                               setOutputType(option.type);
                               setVisitedStep4(true);
                             }}
-                            className="visually-hidden"
+                            className="sr-only appearance-none opacity-0 pointer-events-none outline-none"
                           />
                           <div className="flex items-start gap-3.5">
                             <span

@@ -49,26 +49,6 @@ CRITICAL RULES:
      - box: Tight normalized face bounding box on a 0..1000 scale { ymin, xmin, ymax, xmax } where 0 is top/left and 1000 is bottom/right, tightly framing the head/face.
    - When role = "destination": Return detectedFaces = [] (face bounding boxes are only required on the base image).`;
 
-function inferAspectRatio(width: number, height: number): TargetAspectRatio {
-  const ratio = width / height;
-  const targets: Array<{ label: TargetAspectRatio; value: number }> = [
-    { label: "4:5", value: 4 / 5 },
-    { label: "9:16", value: 9 / 16 },
-    { label: "16:9", value: 16 / 9 },
-  ];
-
-  let best = targets[0];
-  let smallestDiff = Math.abs(ratio - best.value);
-  for (const candidate of targets.slice(1)) {
-    const diff = Math.abs(ratio - candidate.value);
-    if (diff < smallestDiff) {
-      best = candidate;
-      smallestDiff = diff;
-    }
-  }
-  return best.label;
-}
-
 function buildMockPayload(
   templateId: string,
   role: "base" | "destination"
@@ -193,7 +173,7 @@ export async function annotateTemplateFromR2(
         .digest("hex");
       width = 896;
       height = 1120;
-      aspectRatio = defaultAspectRatio ?? "4:5";
+      aspectRatio = defaultAspectRatio ?? "auto";
 
       const annotation = TemplateAssetAnnotationSchema.parse({
         ...mockPayload,
@@ -253,7 +233,7 @@ export async function annotateTemplateFromR2(
     aspectRatio =
       role === "base" && defaultAspectRatio
         ? defaultAspectRatio
-        : inferAspectRatio(prepared.width, prepared.height);
+        : "auto";
 
     let payload: GeminiAnnotationPayload;
     if (workerConfig.aiMockMode) {

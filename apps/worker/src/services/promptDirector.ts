@@ -112,35 +112,25 @@ function buildPlacementDirective(params: {
 
     if (baseCharacterCount === 0) {
       return hasSecondSelfie
-        ? "CHARACTER ADDITION (COUPLES INTO SCENERY — 2 PEOPLE TOTAL): Preserve 100% of the @image1 environment untouched and ADD both new people (@image2 on the left, @image3 on the right) into the foreground in clean unbranded West Coast outfits so 2 people total stand naturally in the scene."
-        : "CHARACTER ADDITION (SOLO INTO SCENERY — 1 PERSON TOTAL): Preserve 100% of the @image1 environment untouched and ADD the new person from @image2 into the foreground in a clean unbranded West Coast outfit so 1 person total appears naturally in the scene.";
+        ? "BASE -> ADDITION -> FINAL RESULT (2 PEOPLE ADDED ON LEFT & RIGHT INTO BASE SCENERY): Start from @image1 as the base image preserving 100% of its framing and environment untouched; ADD two new people into the scene (@image2 on the LEFT side, @image3 on the RIGHT side) in clean unbranded West Coast outfits; conclude by emphasizing that the final result is a realistic group photo of both people naturally integrated into @image1."
+        : "BASE -> ADDITION -> FINAL RESULT (1 PERSON ADDED INTO BASE SCENERY): Start from @image1 as the base image preserving 100% of its framing and environment untouched; ADD one new person from @image2 into the open foreground space in a clean unbranded West Coast outfit; conclude by emphasizing that the final result is a realistic photograph of that person naturally integrated into @image1.";
     }
 
     const basePeoplePhrase =
       baseCharacterCount === 1
-        ? "the 1 existing character"
-        : `all ${baseCharacterCount} existing characters`;
+        ? "the 1 original character"
+        : `all ${baseCharacterCount} original characters`;
 
     const frozenCastList =
       frozenFaces.length > 0
-        ? ` Frozen @image1 cast to preserve 100% UNCHANGED (keep their original faces, eyewear/sunglasses, skin tones, poses, and outfits): ${frozenFaces
+        ? ` Frozen @image1 cast to preserve 100% UNCHANGED in Stage 1 (keep their original faces, eyewear/sunglasses, skin tones, poses, and outfits): ${frozenFaces
             .map((face) => `${face.label} (${face.position}, wearing ${face.clothing})`)
             .join("; ")}.`
         : "";
 
-    const isVerticalCrowded =
-      (targetAspectRatio === "9:16" || targetAspectRatio === "4:5") &&
-      baseCharacterCount >= 2;
-
-    if (isVerticalCrowded) {
-      return hasSecondSelfie
-        ? `CHARACTER ADDITION (COUPLES STAGGERED TWO-ROW SELFIE — ${totalCount} PEOPLE TOTAL): Pull the wide-angle selfie camera back 2-3 feet in the EXACT same @image1 location so ${totalCount} DISTINCT people fit cleanly in two staggered rows with ZERO replacement and ZERO duplication. Keep 100% of ${basePeoplePhrase} from @image1 intact together in the slightly recessed upper-middle row, and ADD both new customers in the lower foreground row (@image2 on foreground left-center, @image3 on foreground right-center) dressed in clean concrete unbranded West Coast outfits (NEVER copy raw selfie shirts/text).${frozenCastList}`
-        : `CHARACTER ADDITION (SOLO STAGGERED SELFIE — ${totalCount} PEOPLE TOTAL): Pull the wide-angle selfie camera back 2 feet in the EXACT same @image1 location so ${totalCount} DISTINCT people fit cleanly with ZERO replacement and ZERO duplication. Keep 100% of ${basePeoplePhrase} from @image1 intact together in the slightly recessed row, and ADD the new customer from @image2 in the lower foreground dressed in a clean concrete unbranded West Coast outfit (NEVER copy raw selfie shirt/text).${frozenCastList}`;
-    }
-
     return hasSecondSelfie
-      ? `CHARACTER ADDITION (COUPLES FLANKING — ${totalCount} PEOPLE TOTAL): Pull the framing slightly wider so ${totalCount} DISTINCT people fit naturally with ZERO replacement and ZERO duplication. Keep 100% of ${basePeoplePhrase} in @image1 present and untouched in the center, and ADD both new customers flanking them (@image2 on the LEFT, @image3 on the RIGHT) dressed in clean concrete unbranded West Coast outfits (NEVER copy raw selfie shirts/text).${frozenCastList}`
-      : `CHARACTER ADDITION (SOLO JOIN — ${totalCount} PEOPLE TOTAL): Pull the framing slightly wider so ${totalCount} DISTINCT people fit naturally with ZERO replacement and ZERO duplication. Keep 100% of ${basePeoplePhrase} in @image1 present and untouched, and ADD the new customer from @image2 alongside them dressed in a clean concrete unbranded West Coast outfit (NEVER copy raw selfie shirt/text).${frozenCastList}`;
+      ? `BASE -> ADDITION -> FINAL RESULT (COUPLES — ADD 2 PEOPLE ON BOTH LEFT & RIGHT -> ${totalCount} PEOPLE TOTAL): (1) Start by anchoring @image1 as the base image with its exact framing, background landmarks, and ${basePeoplePhrase} completely untouched in their original positions; (2) ADD two new people into the open flanking spaces of @image1—place @image2 on the LEFT side and @image3 on the RIGHT side, dressed in clean concrete unbranded West Coast outfits (NEVER copy raw selfie shirts/text); (3) Conclude by emphasizing that the final result is a cohesive, realistic group photo of all ${totalCount} distinct people together with unified lighting, zero duplication, and zero replacement.${frozenCastList}`
+      : `BASE -> ADDITION -> FINAL RESULT (SOLO — ADD 1 PERSON ON OPEN SIDE -> ${totalCount} PEOPLE TOTAL): (1) Start by anchoring @image1 as the base image with its exact framing, background landmarks, and ${basePeoplePhrase} completely untouched in their original positions; (2) ADD one new person from @image2 into the open space on the LEFT or RIGHT side beside them, dressed in a clean concrete unbranded West Coast outfit (NEVER copy raw selfie shirt/text); (3) Conclude by emphasizing that the final result is a cohesive, realistic group photo of all ${totalCount} distinct people together with unified lighting, zero duplication, and zero replacement.${frozenCastList}`;
   }
 
   if (targetFaces.length > 0) {
@@ -154,11 +144,11 @@ function buildPlacementDirective(params: {
     if (hasSecondSelfie && targetFaces.length >= 2) {
       const f1 = targetFaces[0];
       const f2 = targetFaces[1];
-      return `CHARACTER REPLACEMENT (COUPLES DUO — USER-SELECTED FACES): Replace ONLY these two user-selected characters in @image1: (1) assign @image2 to ${f1.faceId} (${f1.label}, ${f1.position}, outfit: ${f1.clothing}, exposed skin: ${f1.visibleSkinAreas.join(", ")}, box: [${f1.box.ymin},${f1.box.xmin},${f1.box.ymax},${f1.box.xmax}]); (2) assign @image3 to ${f2.faceId} (${f2.label}, ${f2.position}, outfit: ${f2.clothing}, exposed skin: ${f2.visibleSkinAreas.join(", ")}, box: [${f2.box.ymin},${f2.box.xmin},${f2.box.ymax},${f2.box.xmax}]). ${frozenSummary}`;
+      return `CHARACTER REPLACEMENT (COUPLES DUO — USER-SELECTED FACES): Replace ONLY these two user-selected characters in @image1 (describe each visually by position/pose/original clothing in fluxPrompts—NEVER emit raw IDs like "${f1.faceId}" or "${f2.faceId}"; these targets ALWAYS override any person mentioned in baseAnnotation.fixedElements): (1) replace "${f1.label}" (${f1.position}, original clothing: ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) with @image2; (2) replace "${f2.label}" (${f2.position}, original clothing: ${f2.clothing}, pose: ${f2.poseAndExpression}, exposed skin: ${f2.visibleSkinAreas.join(", ")}) with @image3. Keep @image1's poses and gestures; for same-gender targets KEEP @image1's original outfit cleanly, and for cross-gender targets use a clean unbranded casual top matching the scene palette (NEVER copy raw selfie shirts/text/jerseys). ${frozenSummary}`;
     }
 
     const f1 = targetFaces[0];
-    return `CHARACTER REPLACEMENT (SINGLE USER-SELECTED FACE): Replace ONLY ${f1.faceId} (${f1.label}, ${f1.position}, outfit: ${f1.clothing}, exposed skin: ${f1.visibleSkinAreas.join(", ")}, box: [${f1.box.ymin},${f1.box.xmin},${f1.box.ymax},${f1.box.xmax}]) in @image1 with @image2. ${frozenSummary}`;
+    return `CHARACTER REPLACEMENT (SINGLE USER-SELECTED FACE): Replace ONLY "${f1.label}" (${f1.position}, original clothing: ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) in @image1 with @image2 (describe visually—NEVER emit raw ID "${f1.faceId}"; this target ALWAYS overrides any person mentioned in baseAnnotation.fixedElements). Keep @image1's pose and gesture; for same-gender targets KEEP @image1's original outfit cleanly, and for cross-gender targets use a clean unbranded casual top matching the scene palette (NEVER copy raw selfie shirts/text/jerseys). ${frozenSummary}`;
   }
 
   return !hasSecondSelfie
@@ -226,17 +216,17 @@ function buildMockDirectorResult(
     resolvedSlot === "duo_both"
       ? hasMaster
         ? isGroupInsert
-          ? `Edit the ${mediumLabel} @image1 by keeping all ${baseCharacterCount} original character(s) in @image1 100% present and untouched and ADDING both new people from @image2 and @image3 flanking the group (${baseCharacterCount + 2} people total)—@image2 on the left and @image3 on the right—using ONLY @image2's and @image3's heads, uncovered eyes, hairstyles, and exact skin tones across face, neck, forearms, and hands.`
+          ? `Using @image1 as the base ${mediumLabel}, keep its exact framing, background, and all ${baseCharacterCount} original character(s) 100% untouched in their original positions. Add two new people into the open spaces on both sides of @image1—@image2 on the LEFT side and @image3 on the RIGHT side—using ONLY @image2's and @image3's heads, uncovered eyes, hairstyles, and exact skin tones across face, neck, forearms, and hands. The final result is a realistic group photo of all ${baseCharacterCount + 2} distinct people together with zero duplication and zero replacement.`
           : targetFaces.length >= 2
-            ? `Edit the ${mediumLabel} @image1 while keeping its full scene composition and outfits intact: replace ${targetFaces[0].label} (${targetFaces[0].position}) with @image2 and replace ${targetFaces[1].label} (${targetFaces[1].position}) with @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
-            : `Edit the ${mediumLabel} @image1 while keeping its full scene composition and outfits intact: replace the two target leads in @image1 with the heads, uncovered eyes, facial features, hairstyles, and exact skin tones of @image2 and @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
+            ? `Using @image1 as the base ${mediumLabel}, keep its full scene composition and outfits intact: replace ${targetFaces[0].label} (${targetFaces[0].position}) with @image2 and replace ${targetFaces[1].label} (${targetFaces[1].position}) with @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
+            : `Using @image1 as the base ${mediumLabel}, keep its full scene composition and outfits intact: replace the two target leads in @image1 with the heads, uncovered eyes, facial features, hairstyles, and exact skin tones of @image2 and @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
         : "Feature both subjects from @image1 and @image2 side-by-side, preserving exact facial identities and skin tones."
       : hasMaster
         ? isGroupInsert
-          ? `Edit the ${mediumLabel} @image1 by keeping all ${baseCharacterCount} original character(s) in @image1 100% present and untouched and ADDING the new person from @image2 alongside them (${baseCharacterCount + 1} people total), using ONLY @image2's head, uncovered eyes, facial features, hairstyle, and exact skin tone across face, neck, forearm, and hand.`
+          ? `Using @image1 as the base ${mediumLabel}, keep its exact framing, background, and all ${baseCharacterCount} original character(s) 100% untouched in their original positions. Add one new person from @image2 into the open space on the side of @image1 using ONLY @image2's head, uncovered eyes, facial features, hairstyle, and exact skin tone across face, neck, forearm, and hand. The final result is a realistic group photo of all ${baseCharacterCount + 1} distinct people together with zero duplication and zero replacement.`
           : targetFaces.length >= 1
-            ? `Edit the ${mediumLabel} @image1 while keeping its full scene composition and target outfit (${targetFaces[0].clothing}) unchanged: replace ONLY ${targetFaces[0].label} (${targetFaces[0].position}) in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across ${targetFaces[0].visibleSkinAreas.join(", ") || "face, neck, forearms, and hands"}.${frozenClause}`
-            : `Edit the ${mediumLabel} @image1 while keeping its full scene composition, target outfit, and all other companions 100% unchanged: replace ONLY the ${resolvedSlot} character in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across face, ears, neck, extended forearm, wrist, and raised hand/fingers.`
+            ? `Using @image1 as the base ${mediumLabel}, keep its full scene composition and target outfit (${targetFaces[0].clothing}) unchanged: replace ONLY ${targetFaces[0].label} (${targetFaces[0].position}) in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across ${targetFaces[0].visibleSkinAreas.join(", ") || "face, neck, forearms, and hands"}.${frozenClause}`
+            : `Using @image1 as the base ${mediumLabel}, keep its full scene composition, target outfit, and all other companions 100% unchanged: replace ONLY the ${resolvedSlot} character in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across face, ears, neck, extended forearm, wrist, and raised hand/fingers.`
         : "Feature the person from @image1 with exact facial identity, hair, and skin tone preserved.";
 
   const baseScene =
@@ -479,7 +469,9 @@ export async function directPromptsWithTrace(
   }
 
   parts.push({
-    text: `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, hair/facial hair, and whether they wear sunglasses. Ignore their shirt/printed text/background completely.`,
+    text: isAddMode
+      ? `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, hair/facial hair, and whether they wear sunglasses. Ignore their shirt/printed text/background completely.`
+      : `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, distinctive facial hair (mustache/goatee/beard), hairstyle/hairline, and whether they wear sunglasses. Ignore their raw selfie shirt/jersey/printed text and indoor background completely.`,
   });
   parts.push({
     inlineData: {
@@ -490,7 +482,9 @@ export async function directPromptsWithTrace(
 
   if (input.selfie2Buffer) {
     parts.push({
-      text: `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, and hair/facial hair. Ignore their shirt/printed text/background completely.`,
+      text: isAddMode
+        ? `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, and hair/facial hair. Ignore their shirt/printed text/background completely.`
+        : `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, distinctive facial hair, hairstyle/hairline, and whether they wear sunglasses. Ignore their raw selfie shirt/jersey/printed text and indoor background completely.`,
     });
     parts.push({
       inlineData: {
@@ -502,8 +496,8 @@ export async function directPromptsWithTrace(
 
   parts.push({
     text: isAddMode
-      ? `Generate the structured PromptDirectorResult JSON in CHARACTER ADDITION MODE (placementAction="add", expectedTotalPeople=${expectedTotalPeople}): preserve ALL ${baseCharacterCount} original @image1 characters untouched (including their original eyewear, faces, poses, and outfits), ADD the new customer(s) in concrete unbranded West Coast outfits with ZERO duplication and ZERO replacement, keep the exact @image1 background landmarks across all shots, and return normalized 0..1000 selfie1FaceBox (and selfie2FaceBox if applicable) for head-cropping:\n${JSON.stringify(contextPayload, null, 2)}`
-      : `Generate the structured PromptDirectorResult JSON obeying all FLUX.2 multi-image editing rules (visual medium fidelity, full face-to-forearm-to-hand skin-tone synchronization, uncovered eyes, identity-only extraction ignoring selfie shirt/text, non-target crew freeze, and edit-safe selfie_pack editions) for this job context:\n${JSON.stringify(contextPayload, null, 2)}`,
+      ? `Generate the structured PromptDirectorResult JSON in CHARACTER ADDITION MODE (placementAction="add", expectedTotalPeople=${expectedTotalPeople}) keeping each fluxPrompt concise (~110-145 words) in the strict 3-stage Base-First flow for EVERY shot: (1) Start by referencing @image1 as the base image with its exact framing, landmarks, and ALL ${baseCharacterCount} original characters from contextPayload.frozenFaces preserved 100% untouched (in Shot 3, describe frozen glasses strictly as "dark opaque sunglasses", never "aviator"); (2) State clearly that ${input.hasSecondSelfie ? "two new people (@image2 on the LEFT side and @image3 on the RIGHT side)" : "one new person (@image2 on the open LEFT or RIGHT side)"} are being added into the @image1 scene in concrete unbranded West Coast outfits (in Shot 3, put thin gold-wire lightly-tinted translucent sunglasses on the added customer(s) and NEVER write "uncovered eyes"); (3) Conclude with the cohesive group photo of all ${expectedTotalPeople} distinct people and strong lighting/grade for Shots 2/4/5 (NEVER write "midday" in Shots 2/4/5). Also return normalized 0..1000 selfie1FaceBox (and selfie2FaceBox if applicable). CRITICAL: Every shot in fluxPrompts runs as an independent stateless API call—NEVER abbreviate Shots 2-5:\n${JSON.stringify(contextPayload, null, 2)}`
+      : `Generate the structured PromptDirectorResult JSON in CHARACTER REPLACEMENT MODE (placementAction="replace", expectedTotalPeople=${expectedTotalPeople}) keeping each fluxPrompt concise (~110-145 words) and obeying all FLUX.2 editing rules: Base-First @image1 anchor, visual medium fidelity, full 1:1 facial likeness (including facial hair, hairline, and clean removal of conflicting original target tattoos/stubble), full face-to-forearm-to-hand skin-tone synchronization across every exposed limb of the target, visual target descriptions ONLY (NEVER write raw IDs like "face_2" or "face_3"), targetFaces overriding fixedElements, KEEP @image1's original outfit on same-gender targets or clean unbranded casual top on cross-gender targets (NEVER copy raw selfie shirts/jerseys/text), non-target frozenFaces locked 100% unchanged (in Shot 3, call frozen glasses "dark opaque sunglasses"—NEVER "aviator"), thin gold-wire lightly-tinted translucent sunglasses ONLY on replaced customer(s) in Shot 3 (NEVER write "uncovered eyes" in Shot 3), and strong lighting/color-grade transforms in Shots 2/4/5 (NEVER write "midday" in Shots 2/4/5). Also return normalized 0..1000 selfie1FaceBox (and selfie2FaceBox if applicable). CRITICAL: Every single prompt in fluxPrompts (all 5 shots for selfie_pack) runs as an independent stateless API call—explicitly describe EVERY frozen character in contextPayload.frozenFaces in full in EVERY shot and NEVER abbreviate Shots 2-5:\n${JSON.stringify(contextPayload, null, 2)}`,
   });
 
   let rawResponseText: string | null = null;

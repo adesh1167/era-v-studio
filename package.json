@@ -24,7 +24,8 @@
     "admin:role": "tsx scripts/set-admin-role.ts",
     "deploy:worker": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1",
     "deploy:worker:dry": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -DryRun",
-    "deploy:worker:env": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -SkipBuild"
+    "deploy:worker:env": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -SkipBuild",
+    "deploy:worker:only": "powershell -ExecutionPolicy Bypass -File scripts/deploy-worker.ps1 -DeployOnly"
   },
   "devDependencies": {
     "@google/genai": "^3.7.0",

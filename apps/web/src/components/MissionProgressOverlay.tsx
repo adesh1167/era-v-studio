@@ -387,6 +387,17 @@ export function MissionProgressOverlay() {
                         );
                       })}
                     </ol>
+
+                    {trackedJob.status === "completed" &&
+                    trackedJob.warningMessage ? (
+                      <div className="flex items-start gap-2 rounded-lg border border-primary-soft/30 bg-primary/10 px-3 py-2 text-xs text-primary-pale">
+                        <AlertTriangle
+                          className="mt-0.5 h-4 w-4 shrink-0 text-primary-light"
+                          aria-hidden="true"
+                        />
+                        <span>{trackedJob.warningMessage}</span>
+                      </div>
+                    ) : null}
                   </>
                 ) : (
                   <Alert variant="error" className="p-3.5">

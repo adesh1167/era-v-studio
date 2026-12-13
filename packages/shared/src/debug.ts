@@ -125,6 +125,7 @@ export interface JobDebugTrace {
     aiMockMode: boolean;
     geminiDirectorModel: string;
     falImageModel: string;
+    falImageAdditionModel?: string;
     falVideoModel: string;
     falVideoResolution: string;
     enablePreviewWatermark: boolean;

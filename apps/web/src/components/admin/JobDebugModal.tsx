@@ -290,12 +290,38 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Runtime Config
                 </div>
-                <div className="grid gap-2 sm:grid-cols-2 font-mono text-[11px] text-muted-soft">
-                  <div>AI_MOCK_MODE: {String(activeTrace.runtimeConfig.aiMockMode)}</div>
-                  <div>Director Model: {activeTrace.runtimeConfig.geminiDirectorModel || "N/A"}</div>
-                  <div>Image Model: {activeTrace.runtimeConfig.falImageModel || "N/A"}</div>
-                  <div>Video Model: {activeTrace.runtimeConfig.falVideoModel || "N/A"} ({activeTrace.runtimeConfig.falVideoResolution || "N/A"})</div>
-                </div>
+                {(() => {
+                  const routedEvent = activeTrace.events.find(
+                    (ev) =>
+                      ev.stage === "image_generation" &&
+                      typeof ev.details?.selectedImageModel === "string"
+                  );
+                  const usedImageModel =
+                    activeTrace.imageGeneration[0]?.model ||
+                    (typeof routedEvent?.details?.selectedImageModel === "string"
+                      ? routedEvent.details.selectedImageModel
+                      : null) ||
+                    activeTrace.runtimeConfig.falImageModel ||
+                    "N/A";
+                  return (
+                    <div className="grid gap-2 sm:grid-cols-2 font-mono text-[11px] text-muted-soft">
+                      <div>AI_MOCK_MODE: {String(activeTrace.runtimeConfig.aiMockMode)}</div>
+                      <div>Director Model: {activeTrace.runtimeConfig.geminiDirectorModel || "N/A"}</div>
+                      <div className="text-foreground font-semibold">
+                        Used Image Model: {usedImageModel}
+                      </div>
+                      <div>
+                        Video Model: {activeTrace.runtimeConfig.falVideoModel || "N/A"} ({activeTrace.runtimeConfig.falVideoResolution || "N/A"})
+                      </div>
+                      <div>
+                        Solo Replace Model: {activeTrace.runtimeConfig.falImageModel || "N/A"}
+                      </div>
+                      <div>
+                        Addition / Couples Model: {activeTrace.runtimeConfig.falImageAdditionModel || "N/A"}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-3">

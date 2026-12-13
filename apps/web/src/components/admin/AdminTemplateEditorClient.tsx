@@ -27,6 +27,8 @@ import {
   type GameWorldId,
   type OutputType,
   type ReplaceableSlotAnnotation,
+  TARGET_ASPECT_RATIO_OPTIONS,
+  inferAspectRatioFromDimensions,
   type TargetAspectRatio,
   type TemplateAnnotationEntry,
   type TemplateAssetAnnotation,
@@ -789,9 +791,22 @@ export function AdminTemplateEditorClient() {
                   }
                   className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
                 >
-                  <option value="4:5">4:5</option>
-                  <option value="9:16">9:16</option>
-                  <option value="16:9">16:9</option>
+                  {TARGET_ASPECT_RATIO_OPTIONS.map((opt) => {
+                    const label =
+                      opt.value === "auto" &&
+                      currentRoleAnnotation.width > 0 &&
+                      currentRoleAnnotation.height > 0
+                        ? `Match Base Image (Default — ~${inferAspectRatioFromDimensions(
+                            currentRoleAnnotation.width,
+                            currentRoleAnnotation.height
+                          )})`
+                        : opt.label;
+                    return (
+                      <option key={opt.value} value={opt.value}>
+                        {label}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
             </div>

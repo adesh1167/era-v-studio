@@ -129,7 +129,9 @@ export interface GenerationJob {
   outputUrls: string[];
   thumbnailUrl?: string;
   errorMessage?: string;
+  warningMessage?: string;
   refunded: boolean;
+  creditsRefunded?: number;
   createdAt: string;
   updatedAt: string;
   completedAt?: string;

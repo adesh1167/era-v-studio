@@ -89,7 +89,11 @@ export function parseGenerationJob(
       typeof data.thumbnailUrl === "string" ? data.thumbnailUrl : undefined,
     errorMessage:
       typeof data.errorMessage === "string" ? data.errorMessage : undefined,
+    warningMessage:
+      typeof data.warningMessage === "string" ? data.warningMessage : undefined,
     refunded: Boolean(data.refunded),
+    creditsRefunded:
+      typeof data.creditsRefunded === "number" ? data.creditsRefunded : undefined,
     createdAt: toIsoString(data.createdAt, new Date(0).toISOString()),
     updatedAt: toIsoString(data.updatedAt, new Date(0).toISOString()),
     completedAt: data.completedAt ? toIsoString(data.completedAt) : undefined,

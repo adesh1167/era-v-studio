@@ -166,7 +166,8 @@ if (
 $nonSecretAllowList = @(
   "NODE_ENV", "AI_MOCK_MODE",
   "GEMINI_ANNOTATOR_MODEL", "GEMINI_DIRECTOR_MODEL",
-  "FAL_IMAGE_MODEL", "FAL_VIDEO_MODEL", "FAL_VIDEO_RESOLUTION",
+  "FAL_IMAGE_MODEL", "FAL_IMAGE_ADDITION_MODEL", "FAL_IMAGE_ADDITION_RESOLUTION",
+  "FAL_VIDEO_MODEL", "FAL_VIDEO_RESOLUTION",
   "FIREBASE_PROJECT_ID", "FIREBASE_CLIENT_EMAIL",
   "R2_BUCKET_NAME", "R2_PUBLIC_URL",
   "EMAIL_TRANSPORT", "EMAIL_FROM_NAME", "EMAIL_FROM_ADDRESS",
@@ -334,10 +335,25 @@ try {
   foreach ($k in $plainEnv.Keys) { $yamlLines.Add("${k}: $(Format-YamlSingleQuoted $plainEnv[$k])") }
   Write-Utf8NoBom -Path $tempYamlPath -Content ($yamlLines -join "`n")
 
+  $deployImageUri = $imageUri
+  try {
+    $resolvedDigest = Invoke-GcloudCapture -GcloudArgs @(
+      "artifacts", "docker", "images", "describe", $imageUri,
+      "--project", $ProjectId,
+      "--format=value(image_summary.digest)"
+    )
+    if (-not [string]::IsNullOrWhiteSpace($resolvedDigest)) {
+      $deployImageUri = "$Region-docker.pkg.dev/$ProjectId/$RepoName/worker@$resolvedDigest"
+      Write-Host "        Resolved image digest: $resolvedDigest" -ForegroundColor DarkGray
+    }
+  } catch {
+    Write-Warning "Could not resolve digest for $imageUri; deploying by tag."
+  }
+
   Write-Host "[6/6] Deploying '$ServiceName' to Cloud Run..." -ForegroundColor Cyan
   $deployArgs = @(
     "run", "deploy", $ServiceName,
-    "--image", $imageUri,
+    "--image", $deployImageUri,
     "--region", $Region,
     "--platform", "managed",
     "--allow-unauthenticated",
@@ -357,9 +373,20 @@ try {
   }
   Invoke-Gcloud -GcloudArgs $deployArgs
 
+  Write-Host "        Routing 100% of live traffic to latest revision..." -ForegroundColor DarkGray
+  Invoke-Gcloud -GcloudArgs @(
+    "run", "services", "update-traffic", $ServiceName,
+    "--to-latest",
+    "--region", $Region,
+    "--project", $ProjectId,
+    "--quiet"
+  )
+
   $serviceUrl = Invoke-GcloudCapture -GcloudArgs @("run", "services", "describe", $ServiceName, "--region", $Region, "--project", $ProjectId, "--format=value(status.url)")
+  $activeRevision = Invoke-GcloudCapture -GcloudArgs @("run", "services", "describe", $ServiceName, "--region", $Region, "--project", $ProjectId, "--format=value(status.latestReadyRevisionName)")
   Write-Host ""
-  Write-Host "Deployed: $serviceUrl" -ForegroundColor Green
+  Write-Host "Deployed : $serviceUrl" -ForegroundColor Green
+  Write-Host "Revision : $activeRevision" -ForegroundColor Green
 
   try {
     $health = Invoke-RestMethod -Uri "$serviceUrl/health" -TimeoutSec 15

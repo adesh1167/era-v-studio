@@ -45,8 +45,74 @@ export type TemplatePlacementSupport = z.infer<
   typeof TemplatePlacementSupportSchema
 >;
 
-export const TargetAspectRatioSchema = z.enum(["4:5", "16:9", "9:16"]);
+export const TARGET_ASPECT_RATIOS = [
+  "auto",
+  "4:5",
+  "5:4",
+  "1:1",
+  "3:4",
+  "4:3",
+  "2:3",
+  "3:2",
+  "9:16",
+  "16:9",
+  "21:9",
+] as const;
+
+export const TargetAspectRatioSchema = z.enum(TARGET_ASPECT_RATIOS);
 export type TargetAspectRatio = z.infer<typeof TargetAspectRatioSchema>;
+
+export type ConcreteAspectRatio = Exclude<TargetAspectRatio, "auto">;
+
+export const TARGET_ASPECT_RATIO_OPTIONS: ReadonlyArray<{
+  value: TargetAspectRatio;
+  label: string;
+}> = [
+  { value: "auto", label: "Match Base Image (Default)" },
+  { value: "4:5", label: "4:5 (Portrait Feed)" },
+  { value: "5:4", label: "5:4 (Landscape Classic)" },
+  { value: "1:1", label: "1:1 (Square)" },
+  { value: "3:4", label: "3:4 (Portrait Photo)" },
+  { value: "4:3", label: "4:3 (Landscape Photo)" },
+  { value: "2:3", label: "2:3 (Tall Portrait)" },
+  { value: "3:2", label: "3:2 (DSLR Landscape)" },
+  { value: "9:16", label: "9:16 (Vertical Story / Reel)" },
+  { value: "16:9", label: "16:9 (Widescreen Cinema)" },
+  { value: "21:9", label: "21:9 (Ultrawide Cinema)" },
+];
+
+export function inferAspectRatioFromDimensions(
+  width: number,
+  height: number
+): ConcreteAspectRatio {
+  if (!Number.isFinite(width) || !Number.isFinite(height) || width <= 0 || height <= 0) {
+    return "4:5";
+  }
+  const ratio = width / height;
+  const targets: Array<{ label: ConcreteAspectRatio; value: number }> = [
+    { label: "1:1", value: 1 },
+    { label: "4:5", value: 4 / 5 },
+    { label: "5:4", value: 5 / 4 },
+    { label: "3:4", value: 3 / 4 },
+    { label: "4:3", value: 4 / 3 },
+    { label: "2:3", value: 2 / 3 },
+    { label: "3:2", value: 3 / 2 },
+    { label: "9:16", value: 9 / 16 },
+    { label: "16:9", value: 16 / 9 },
+    { label: "21:9", value: 21 / 9 },
+  ];
+
+  let best = targets[0];
+  let smallestDiff = Math.abs(ratio - best.value);
+  for (const candidate of targets.slice(1)) {
+    const diff = Math.abs(ratio - candidate.value);
+    if (diff < smallestDiff) {
+      best = candidate;
+      smallestDiff = diff;
+    }
+  }
+  return best.label;
+}
 
 export const ReplaceableSlotIdSchema = z.enum([
   "solo",

@@ -35,6 +35,7 @@ import {
 } from "./ffmpeg";
 import {
   claimJobForProcessing,
+  completeJobWithOptionalPartialRefund,
   markJobFailedAndRefund,
   updateJob,
 } from "./firebase";
@@ -56,20 +57,18 @@ import {
 const activeJobs = new Set<string>();
 const emailService = new EmailService();
 
-function createProviders(): {
-  imageProvider: ImageProvider;
-  videoProvider: VideoProvider;
-} {
+function createImageProvider(model?: string): ImageProvider {
   if (workerConfig.aiMockMode) {
-    return {
-      imageProvider: new MockImageProvider(),
-      videoProvider: new MockVideoProvider(),
-    };
+    return new MockImageProvider();
   }
-  return {
-    imageProvider: new FalImageProvider(),
-    videoProvider: new FalVideoProvider(),
-  };
+  return new FalImageProvider(model ?? workerConfig.falImageModel);
+}
+
+function createVideoProvider(): VideoProvider {
+  if (workerConfig.aiMockMode) {
+    return new MockVideoProvider();
+  }
+  return new FalVideoProvider();
 }
 
 function getClipDurations(outputType: OutputType): Array<5 | 10> {
@@ -132,11 +131,15 @@ export async function processJob(jobId: string): Promise<void> {
     const destinationAnnotation = liveContext.destinationAnnotation;
     const targetAspectRatio =
       job.targetAspectRatio ?? liveContext.targetAspectRatio;
+    const baseImageDimensions =
+      baseAnnotation?.width && baseAnnotation?.height
+        ? { width: baseAnnotation.width, height: baseAnnotation.height }
+        : undefined;
     const requestedSlot = job.requestedSlot ?? "auto";
     const placementAction =
       job.placementAction ??
       getTemplatePlacementConfig(template).defaultAction;
-    const { imageProvider, videoProvider } = createProviders();
+    const videoProvider = createVideoProvider();
 
     tracer.setTemplateContext(
       template,
@@ -164,7 +167,7 @@ export async function processJob(jobId: string): Promise<void> {
       (job.rawSelfieKey2 ? getR2PublicUrl(job.rawSelfieKey2) : undefined);
 
     console.log(
-      `[pipeline] Starting job ${job.id} (${job.outputType}, placement=${placementAction}, aspect=${targetAspectRatio}, slot=${requestedSlot}) via ${imageProvider.name}`
+      `[pipeline] Starting job ${job.id} (${job.outputType}, placement=${placementAction}, aspect=${targetAspectRatio}, slot=${requestedSlot})`
     );
 
     // Step 0: Sharp <= 1 MP prep & Gemini Prompt Director gatekeeper
@@ -346,11 +349,12 @@ export async function processJob(jobId: string): Promise<void> {
         ? baseCharacterCount + addedCount
         : baseCharacterCount;
 
-    // In Addition Mode, crop customer selfies tightly to head/hair/neck using the
-    // Director's face boxes so raw selfie shirts/text cannot bleed into FLUX.2.
+    // Crop customer selfies tightly to head/hair/neck using the Director's face boxes
+    // in BOTH Addition and Replacement modes when an R2 template master exists, so raw
+    // selfie graphic shirts/logos and indoor backgrounds cannot bleed into FLUX.2.
     let fluxSelfie1Url = preparedSelfie1Url;
     let fluxSelfie2Url = preparedSelfie2Url;
-    if (placementAction === "add" && !workerConfig.aiMockMode) {
+    if (Boolean(baseAnnotation?.r2Url) && !workerConfig.aiMockMode) {
       if (preparedSelfie1Buffer && directorResult.selfie1FaceBox) {
         try {
           const headCrop1 = await cropHeadPortraitForAddition({
@@ -424,6 +428,18 @@ export async function processJob(jobId: string): Promise<void> {
       directorResult.resolvedSlot === "duo_both" ? fluxSelfie2Url : undefined,
     ].filter((u): u is string => Boolean(u && u.trim().length > 0));
 
+    // Route Character Addition and Couples Mode (duo_both) to the dedicated
+    // multi-subject/addition model (Nano Banana), keeping FLUX.2 for solo replacement.
+    const useAdditionModel =
+      placementAction === "add" || directorResult.resolvedSlot === "duo_both";
+    const selectedImageModel = useAdditionModel
+      ? workerConfig.falImageAdditionModel
+      : workerConfig.falImageModel;
+    const imageProvider = createImageProvider(selectedImageModel);
+    console.log(
+      `[pipeline] Routed job ${job.id} (placement=${placementAction}, resolvedSlot=${directorResult.resolvedSlot}) to ${imageProvider.name}`
+    );
+
     // Step 1: Stylized face-locked image generation
     currentStage = "image_generation";
     tracer.setStage(currentStage);
@@ -432,189 +448,339 @@ export async function processJob(jobId: string): Promise<void> {
       stage: "image_generation",
       status: "started",
       timestamp: new Date(stageImageStart).toISOString(),
+      details: {
+        selectedImageModel,
+        routingReason:
+          placementAction === "add"
+            ? "character_addition"
+            : directorResult.resolvedSlot === "duo_both"
+              ? "couples_replacement"
+              : "solo_replacement",
+      },
     });
 
     if (job.outputType === "selfie_pack") {
-      const outputUrls: string[] = [];
+      const SELFIE_PACK_COUNT = 5;
+      const MIN_SELFIE_PACK_SUCCESS = 3;
       const selfieProgressSteps = [25, 40, 55, 70, 85];
+      let settledCount = 0;
 
-      for (let i = 0; i < 5; i++) {
+      const generateSelfieVariation = async (i: number): Promise<string> => {
         const prompt =
           directorResult.fluxPrompts[i] ?? directorResult.fluxPrompts[0];
         let lastRecordedCall: ImageGenerationDebugCall | null = null;
 
-        const generated = await withRetry(
-          async (attempt) => {
-            const attemptStart = Date.now();
-            try {
-              const res = await imageProvider.generateImage({
-                referenceImageUrl: fluxSelfie1Url,
-                imageUrls: orderedFluxUrls,
-                prompt,
-                negativePrompt: template.negativePrompt,
-                variationIndex: i,
-                seed: 12000 + i * 733,
-                targetAspectRatio,
-                placementAction,
-                expectedTotalPeople,
-                frozenCastCount:
-                  placementAction === "add" ? baseCharacterCount : undefined,
-                workDir: workDir!,
-                gradientFrom: template.gradientFrom,
-                gradientTo: template.gradientTo,
-                accentHex: template.accentHex,
-              });
-              const callDebug: ImageGenerationDebugCall = {
-                kind: "selfie_pack",
-                variationIndex: i,
-                attempt,
-                provider: res.debug?.provider ?? imageProvider.name,
-                model: res.debug?.model ?? workerConfig.falImageModel,
-                directorPrompt: res.debug?.directorPrompt ?? prompt,
-                finalPrompt: res.debug?.finalPrompt ?? prompt,
-                guardrailApplied: res.debug?.guardrailApplied ?? false,
-                requestPayload: res.debug?.requestPayload ?? {},
-                falRequestId: res.debug?.falRequestId ?? null,
-                rawResponse: res.debug?.rawResponse,
-                remoteUrl: res.remoteUrl ?? null,
-                latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
-              };
-              lastRecordedCall = callDebug;
-              tracer?.addImageGenerationCall(callDebug);
-              return res;
-            } catch (err) {
-              const pDebug = (err as ProviderErrorWithDebug).providerDebug as
-                | ImageGenerationDebugMetadata
-                | undefined;
-              tracer?.addImageGenerationCall({
-                kind: "selfie_pack",
-                variationIndex: i,
-                attempt,
-                provider: pDebug?.provider ?? imageProvider.name,
-                model: pDebug?.model ?? workerConfig.falImageModel,
-                directorPrompt: pDebug?.directorPrompt ?? prompt,
-                finalPrompt: pDebug?.finalPrompt ?? prompt,
-                guardrailApplied: pDebug?.guardrailApplied ?? false,
-                requestPayload: pDebug?.requestPayload ?? {},
-                falRequestId: pDebug?.falRequestId ?? null,
-                rawResponse: pDebug?.rawResponse,
-                latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
-                error: serializeDebugError(err),
-              });
-              await tracer?.flush();
-              throw err;
-            }
-          },
-          {
-            maxRetries: 2,
-            baseDelayMs: 1200,
-            label: `image-${i + 1}`,
-            shouldRetry: isRetryableUpstreamError,
-          }
-        );
-
-        const localPath =
-          generated.localFilePath ?? path.join(workDir, `selfie-${i + 1}.png`);
-        if (!generated.localFilePath && generated.remoteUrl) {
-          await downloadUrlToFile(generated.remoteUrl, localPath);
-        }
-
-        // Addition Mode QA check: verify expected headcount, zero duplication, and preserved background.
-        // If the first render collapsed or duplicated the cast, perform one corrective retry.
-        if (
-          placementAction === "add" &&
-          !workerConfig.aiMockMode &&
-          baseCharacterCount >= 1
-        ) {
-          const firstBuffer = await fs.readFile(localPath);
-          const qa = await verifyAddedCastOutput({
-            imageBuffer: firstBuffer,
-            expectedPersonCount: expectedTotalPeople,
-            baseCharacterCount,
-          });
-          if (qa && !qa.passed) {
-            console.warn(
-              `[pipeline] Add-mode QA failed on selfie-${i + 1} for job ${job.id} (detected=${qa.detectedPersonCount}/${qa.expectedPersonCount}, dup=${qa.hasDuplicatePerson}, bg=${qa.backgroundPreserved}): ${qa.issueSummary ?? "retrying"}`
-            );
-            tracer.addEvent({
-              stage: "image_generation",
-              status: "started",
-              timestamp: new Date().toISOString(),
-              details: {
-                qaRetryForVariation: i,
-                detectedPersonCount: qa.detectedPersonCount,
-                expectedPersonCount: qa.expectedPersonCount,
-                hasDuplicatePerson: qa.hasDuplicatePerson,
-                backgroundPreserved: qa.backgroundPreserved,
-                issueSummary: qa.issueSummary,
-              },
-            });
-            try {
-              const correctivePrompt = `Pull the wide-angle camera further back so ALL ${expectedTotalPeople} DISTINCT people fit cleanly in two staggered rows with ZERO replacement and ZERO duplicate faces (keep all ${baseCharacterCount} original @image1 characters untouched in the back/middle row and add the ${addedCount} new customer(s) in the front row, preserving the exact @image1 villa, skyline, and hillside landmarks). ${prompt}`;
-              const retryStart = Date.now();
-              const retryRes = await imageProvider.generateImage({
-                referenceImageUrl: fluxSelfie1Url,
-                imageUrls: orderedFluxUrls,
-                prompt: correctivePrompt,
-                negativePrompt: template.negativePrompt,
-                variationIndex: i,
-                seed: 12000 + i * 733 + 7919,
-                targetAspectRatio,
-                placementAction,
-                expectedTotalPeople,
-                frozenCastCount: baseCharacterCount,
-                workDir: workDir!,
-                gradientFrom: template.gradientFrom,
-                gradientTo: template.gradientTo,
-                accentHex: template.accentHex,
-              });
-              const retryCallDebug: ImageGenerationDebugCall = {
-                kind: "selfie_pack",
-                variationIndex: i,
-                attempt: 99,
-                provider: retryRes.debug?.provider ?? imageProvider.name,
-                model: retryRes.debug?.model ?? workerConfig.falImageModel,
-                directorPrompt: retryRes.debug?.directorPrompt ?? correctivePrompt,
-                finalPrompt: retryRes.debug?.finalPrompt ?? correctivePrompt,
-                guardrailApplied: retryRes.debug?.guardrailApplied ?? false,
-                requestPayload: retryRes.debug?.requestPayload ?? {},
-                falRequestId: retryRes.debug?.falRequestId ?? null,
-                rawResponse: retryRes.debug?.rawResponse,
-                remoteUrl: retryRes.remoteUrl ?? null,
-                latencyMs: retryRes.debug?.latencyMs ?? Date.now() - retryStart,
-              };
-              lastRecordedCall = retryCallDebug;
-              tracer.addImageGenerationCall(retryCallDebug);
-              if (retryRes.remoteUrl) {
-                await downloadUrlToFile(retryRes.remoteUrl, localPath);
+        try {
+          const generated = await withRetry(
+            async (attempt) => {
+              const attemptStart = Date.now();
+              try {
+                const res = await imageProvider.generateImage({
+                  referenceImageUrl: fluxSelfie1Url,
+                  imageUrls: orderedFluxUrls,
+                  prompt,
+                  negativePrompt: template.negativePrompt,
+                  variationIndex: i,
+                  seed: 12000 + i * 733,
+                  targetAspectRatio,
+                  baseImageDimensions,
+                  placementAction,
+                  expectedTotalPeople,
+                  frozenCastCount:
+                    placementAction === "add" ? baseCharacterCount : undefined,
+                  workDir: workDir!,
+                  gradientFrom: template.gradientFrom,
+                  gradientTo: template.gradientTo,
+                  accentHex: template.accentHex,
+                });
+                const callDebug: ImageGenerationDebugCall = {
+                  kind: "selfie_pack",
+                  variationIndex: i,
+                  attempt,
+                  provider: res.debug?.provider ?? imageProvider.name,
+                  model: res.debug?.model ?? selectedImageModel,
+                  directorPrompt: res.debug?.directorPrompt ?? prompt,
+                  finalPrompt: res.debug?.finalPrompt ?? prompt,
+                  guardrailApplied: res.debug?.guardrailApplied ?? false,
+                  requestPayload: res.debug?.requestPayload ?? {},
+                  falRequestId: res.debug?.falRequestId ?? null,
+                  rawResponse: res.debug?.rawResponse,
+                  remoteUrl: res.remoteUrl ?? null,
+                  latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
+                };
+                lastRecordedCall = callDebug;
+                tracer?.addImageGenerationCall(callDebug);
+                return res;
+              } catch (err) {
+                const pDebug = (err as ProviderErrorWithDebug).providerDebug as
+                  | ImageGenerationDebugMetadata
+                  | undefined;
+                tracer?.addImageGenerationCall({
+                  kind: "selfie_pack",
+                  variationIndex: i,
+                  attempt,
+                  provider: pDebug?.provider ?? imageProvider.name,
+                  model: pDebug?.model ?? selectedImageModel,
+                  directorPrompt: pDebug?.directorPrompt ?? prompt,
+                  finalPrompt: pDebug?.finalPrompt ?? prompt,
+                  guardrailApplied: pDebug?.guardrailApplied ?? false,
+                  requestPayload: pDebug?.requestPayload ?? {},
+                  falRequestId: pDebug?.falRequestId ?? null,
+                  rawResponse: pDebug?.rawResponse,
+                  latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
+                  error: serializeDebugError(err),
+                });
+                throw err;
               }
-            } catch (qaRetryErr) {
+            },
+            {
+              maxRetries: 2,
+              baseDelayMs: 1200,
+              label: `image-${i + 1}`,
+              shouldRetry: isRetryableUpstreamError,
+            }
+          );
+
+          const localPath =
+            generated.localFilePath ??
+            path.join(workDir!, `selfie-${i + 1}.png`);
+          if (!generated.localFilePath && generated.remoteUrl) {
+            await downloadUrlToFile(generated.remoteUrl, localPath);
+          }
+
+          // Addition Mode QA check: verify expected headcount, zero duplication, and preserved background.
+          // Always log telemetry; only trigger a second fal.ai retry when ENABLE_ADD_QA_RETRY=true.
+          if (
+            placementAction === "add" &&
+            !workerConfig.aiMockMode &&
+            baseCharacterCount >= 1
+          ) {
+            const firstBuffer = await fs.readFile(localPath);
+            const qa = await verifyAddedCastOutput({
+              imageBuffer: firstBuffer,
+              expectedPersonCount: expectedTotalPeople,
+              baseCharacterCount,
+            });
+            if (qa) {
+              tracer?.addEvent({
+                stage: "image_generation",
+                status: qa.passed ? "completed" : "failed",
+                timestamp: new Date().toISOString(),
+                details: {
+                  qaCheckForVariation: i,
+                  passed: qa.passed,
+                  detectedPersonCount: qa.detectedPersonCount,
+                  expectedPersonCount: qa.expectedPersonCount,
+                  hasDuplicatePerson: qa.hasDuplicatePerson,
+                  backgroundPreserved: qa.backgroundPreserved,
+                  issueSummary: qa.issueSummary,
+                  retryEnabled: process.env.ENABLE_ADD_QA_RETRY === "true",
+                },
+              });
+            }
+            if (qa && !qa.passed && process.env.ENABLE_ADD_QA_RETRY === "true") {
               console.warn(
-                `[pipeline] Non-fatal Add-mode QA retry failed on selfie-${i + 1} for job ${job.id}; keeping initial render:`,
-                qaRetryErr instanceof Error ? qaRetryErr.message : qaRetryErr
+                `[pipeline] Add-mode QA failed on selfie-${i + 1} for job ${job.id} (detected=${qa.detectedPersonCount}/${qa.expectedPersonCount}, dup=${qa.hasDuplicatePerson}, bg=${qa.backgroundPreserved}): ${qa.issueSummary ?? "retrying"}`
               );
+              tracer?.addEvent({
+                stage: "image_generation",
+                status: "started",
+                timestamp: new Date().toISOString(),
+                details: {
+                  qaRetryForVariation: i,
+                  detectedPersonCount: qa.detectedPersonCount,
+                  expectedPersonCount: qa.expectedPersonCount,
+                  hasDuplicatePerson: qa.hasDuplicatePerson,
+                  backgroundPreserved: qa.backgroundPreserved,
+                  issueSummary: qa.issueSummary,
+                },
+              });
+              try {
+                const correctivePrompt = `${prompt} FINAL VERIFICATION: Keep @image1 as the base image with all ${baseCharacterCount} original @image1 characters and exact background landmarks 100% untouched, place the ${addedCount} newly added person(s) naturally into the open left/right space flanking them, and ensure the final result is a realistic group photo of all ${expectedTotalPeople} distinct people with zero replacement and zero duplicate faces.`;
+                const retryStart = Date.now();
+                const retryRes = await imageProvider.generateImage({
+                  referenceImageUrl: fluxSelfie1Url,
+                  imageUrls: orderedFluxUrls,
+                  prompt: correctivePrompt,
+                  negativePrompt: template.negativePrompt,
+                  variationIndex: i,
+                  seed: 12000 + i * 733 + 7919,
+                  targetAspectRatio,
+                  baseImageDimensions,
+                  placementAction,
+                  expectedTotalPeople,
+                  frozenCastCount: baseCharacterCount,
+                  workDir: workDir!,
+                  gradientFrom: template.gradientFrom,
+                  gradientTo: template.gradientTo,
+                  accentHex: template.accentHex,
+                });
+                const retryCallDebug: ImageGenerationDebugCall = {
+                  kind: "selfie_pack",
+                  variationIndex: i,
+                  attempt: 99,
+                  provider: retryRes.debug?.provider ?? imageProvider.name,
+                  model: retryRes.debug?.model ?? selectedImageModel,
+                  directorPrompt:
+                    retryRes.debug?.directorPrompt ?? correctivePrompt,
+                  finalPrompt: retryRes.debug?.finalPrompt ?? correctivePrompt,
+                  guardrailApplied: retryRes.debug?.guardrailApplied ?? false,
+                  requestPayload: retryRes.debug?.requestPayload ?? {},
+                  falRequestId: retryRes.debug?.falRequestId ?? null,
+                  rawResponse: retryRes.debug?.rawResponse,
+                  remoteUrl: retryRes.remoteUrl ?? null,
+                  latencyMs:
+                    retryRes.debug?.latencyMs ?? Date.now() - retryStart,
+                };
+                tracer?.addImageGenerationCall(retryCallDebug);
+                if (retryRes.remoteUrl) {
+                  await withRetry(
+                    () => downloadUrlToFile(retryRes.remoteUrl!, localPath),
+                    {
+                      maxRetries: 3,
+                      baseDelayMs: 1000,
+                      label: `qa-retry-download-${i + 1}`,
+                    }
+                  );
+                  lastRecordedCall = retryCallDebug;
+                }
+              } catch (qaRetryErr) {
+                const errMsg =
+                  qaRetryErr instanceof Error
+                    ? qaRetryErr.message
+                    : String(qaRetryErr);
+                console.warn(
+                  `[pipeline] Non-fatal Add-mode QA retry failed on selfie-${i + 1} for job ${job.id}; keeping initial render:`,
+                  errMsg
+                );
+                tracer?.addEvent({
+                  stage: "image_generation",
+                  status: "failed",
+                  timestamp: new Date().toISOString(),
+                  details: {
+                    qaRetryFailedForVariation: i,
+                    error: errMsg,
+                  },
+                });
+              }
             }
           }
-        }
 
-        const r2Key = `outputs/${job.userId}/${job.id}/selfie-${i + 1}.png`;
-        const uploaded = await uploadFileToR2({
-          key: r2Key,
-          filePath: localPath,
-          contentType: generated.contentType || "image/png",
+          const r2Key = `outputs/${job.userId}/${job.id}/selfie-${i + 1}.png`;
+          const uploaded = await uploadFileToR2({
+            key: r2Key,
+            filePath: localPath,
+            contentType: generated.contentType || "image/png",
+          });
+
+          if (lastRecordedCall !== null) {
+            const callRef = lastRecordedCall as ImageGenerationDebugCall;
+            callRef.r2Key = r2Key;
+            callRef.uploadedUrl = uploaded.publicUrl;
+          }
+
+          return uploaded.publicUrl;
+        } finally {
+          settledCount += 1;
+          const nextProgress =
+            selfieProgressSteps[
+              Math.min(settledCount - 1, selfieProgressSteps.length - 1)
+            ] ?? 85;
+          try {
+            await updateJob(job.id, { progress: nextProgress });
+          } catch (progressErr) {
+            console.warn(
+              `[pipeline] Non-fatal progress update failed for job ${job.id}:`,
+              progressErr instanceof Error ? progressErr.message : progressErr
+            );
+          }
+        }
+      };
+
+      const settledResults = await Promise.allSettled(
+        Array.from({ length: SELFIE_PACK_COUNT }, (_, i) =>
+          generateSelfieVariation(i)
+        )
+      );
+
+      const outputUrls: string[] = [];
+      const failedVariations: Array<{ index: number; error: unknown }> = [];
+
+      settledResults.forEach((result, i) => {
+        if (result.status === "fulfilled") {
+          outputUrls.push(result.value);
+        } else {
+          failedVariations.push({ index: i, error: result.reason });
+          console.warn(
+            `[pipeline] selfie-${i + 1} failed for job ${job.id}:`,
+            result.reason instanceof Error
+              ? result.reason.message
+              : result.reason
+          );
+        }
+      });
+
+      if (outputUrls.length < MIN_SELFIE_PACK_SUCCESS) {
+        tracer.addEvent({
+          stage: "image_generation",
+          status: "failed",
+          timestamp: new Date().toISOString(),
+          durationMs: Date.now() - stageImageStart,
+          details: {
+            outputCount: outputUrls.length,
+            failedCount: failedVariations.length,
+            failedIndices: failedVariations.map((f) => f.index),
+            threshold: MIN_SELFIE_PACK_SUCCESS,
+          },
         });
-        outputUrls.push(uploaded.publicUrl);
-
-        if (lastRecordedCall !== null) {
-          const callRef = lastRecordedCall as ImageGenerationDebugCall;
-          callRef.r2Key = r2Key;
-          callRef.uploadedUrl = uploaded.publicUrl;
-        }
         await tracer.flush();
 
-        await updateJob(job.id, {
-          progress: selfieProgressSteps[i] ?? 85,
-        });
+        const moderationErr = failedVariations.find(
+          (f) => f.error instanceof ModerationRejectionError
+        )?.error;
+        if (moderationErr instanceof ModerationRejectionError) {
+          throw moderationErr;
+        }
+
+        const firstErr = failedVariations[0]?.error;
+        const firstMsg =
+          firstErr instanceof Error
+            ? firstErr.message
+            : "Upstream image generation failed.";
+        throw new Error(
+          `Only ${outputUrls.length} of ${SELFIE_PACK_COUNT} portraits generated (${failedVariations.length} failed): ${firstMsg}`
+        );
+      }
+
+      // Partial-success credit policy:
+      // 5/5 -> full delivery, 0 refund
+      // 4/5 -> deliver 4 images, 0 credit refund
+      // 3/5 -> deliver 3 images, 1 credit partial refund
+      const failedCount = SELFIE_PACK_COUNT - outputUrls.length;
+      let partialRefundCredits = 0;
+      let warningMessage: string | undefined;
+
+      if (outputUrls.length === 4) {
+        warningMessage =
+          "4 of 5 portraits generated; 1 variation encountered an upstream error.";
+      } else if (outputUrls.length === 3) {
+        partialRefundCredits = 1;
+        warningMessage =
+          "3 of 5 portraits generated; 2 variations encountered an upstream error. 1 credit has been automatically refunded.";
+      }
+
+      const completedAt = new Date().toISOString();
+      const partialRefundRes = await completeJobWithOptionalPartialRefund({
+        jobId: job.id,
+        outputUrls,
+        thumbnailUrl: outputUrls[0],
+        completedAt,
+        warningMessage,
+        partialRefundCredits,
+      });
+
+      if (partialRefundRes.refunded) {
+        tracer.setRefundResult(partialRefundRes);
       }
 
       tracer.addEvent({
@@ -622,7 +788,13 @@ export async function processJob(jobId: string): Promise<void> {
         status: "completed",
         timestamp: new Date().toISOString(),
         durationMs: Date.now() - stageImageStart,
-        details: { outputCount: outputUrls.length },
+        details: {
+          outputCount: outputUrls.length,
+          expectedCount: SELFIE_PACK_COUNT,
+          failedCount,
+          failedIndices: failedVariations.map((f) => f.index),
+          partialRefundCredits: partialRefundRes.creditsRefunded,
+        },
       });
       tracer.setOutputs({
         outputUrls,
@@ -630,15 +802,6 @@ export async function processJob(jobId: string): Promise<void> {
       });
       tracer.markCompleted();
       await tracer.flush();
-
-      const completedAt = new Date().toISOString();
-      await updateJob(job.id, {
-        status: "completed",
-        progress: 100,
-        outputUrls,
-        thumbnailUrl: outputUrls[0],
-        completedAt,
-      });
 
       await sendCompletionEmailSafely(
         job.userEmail,
@@ -664,6 +827,7 @@ export async function processJob(jobId: string): Promise<void> {
             variationIndex: 0,
             seed: 42424,
             targetAspectRatio,
+            baseImageDimensions,
             placementAction,
             expectedTotalPeople,
             frozenCastCount:
@@ -678,7 +842,7 @@ export async function processJob(jobId: string): Promise<void> {
             variationIndex: 0,
             attempt,
             provider: res.debug?.provider ?? imageProvider.name,
-            model: res.debug?.model ?? workerConfig.falImageModel,
+            model: res.debug?.model ?? selectedImageModel,
             directorPrompt: res.debug?.directorPrompt ?? heroPrompt,
             finalPrompt: res.debug?.finalPrompt ?? heroPrompt,
             guardrailApplied: res.debug?.guardrailApplied ?? false,
@@ -700,7 +864,7 @@ export async function processJob(jobId: string): Promise<void> {
             variationIndex: 0,
             attempt,
             provider: pDebug?.provider ?? imageProvider.name,
-            model: pDebug?.model ?? workerConfig.falImageModel,
+            model: pDebug?.model ?? selectedImageModel,
             directorPrompt: pDebug?.directorPrompt ?? heroPrompt,
             finalPrompt: pDebug?.finalPrompt ?? heroPrompt,
             guardrailApplied: pDebug?.guardrailApplied ?? false,
@@ -757,7 +921,7 @@ export async function processJob(jobId: string): Promise<void> {
           },
         });
         try {
-          const correctiveHeroPrompt = `Pull the wide-angle camera further back so ALL ${expectedTotalPeople} DISTINCT people fit cleanly in two staggered rows with ZERO replacement and ZERO duplicate faces (keep all ${baseCharacterCount} original @image1 characters untouched in the back/middle row and add the ${addedCount} new customer(s) in the front row, preserving the exact @image1 landmarks). ${heroPrompt}`;
+          const correctiveHeroPrompt = `${heroPrompt} FINAL VERIFICATION: Keep @image1 as the base image with all ${baseCharacterCount} original @image1 characters and exact background landmarks 100% untouched, place the ${addedCount} newly added person(s) naturally into the open left/right space flanking them, and ensure the final result is a realistic group photo of all ${expectedTotalPeople} distinct people with zero replacement and zero duplicate faces.`;
           const retryStart = Date.now();
           const retryHero = await imageProvider.generateImage({
             referenceImageUrl: fluxSelfie1Url,
@@ -767,6 +931,7 @@ export async function processJob(jobId: string): Promise<void> {
             variationIndex: 0,
             seed: 42424 + 7919,
             targetAspectRatio,
+            baseImageDimensions,
             placementAction,
             expectedTotalPeople,
             frozenCastCount: baseCharacterCount,
@@ -780,7 +945,7 @@ export async function processJob(jobId: string): Promise<void> {
             variationIndex: 0,
             attempt: 99,
             provider: retryHero.debug?.provider ?? imageProvider.name,
-            model: retryHero.debug?.model ?? workerConfig.falImageModel,
+            model: retryHero.debug?.model ?? selectedImageModel,
             directorPrompt: retryHero.debug?.directorPrompt ?? correctiveHeroPrompt,
             finalPrompt: retryHero.debug?.finalPrompt ?? correctiveHeroPrompt,
             guardrailApplied: retryHero.debug?.guardrailApplied ?? false,
@@ -790,16 +955,34 @@ export async function processJob(jobId: string): Promise<void> {
             remoteUrl: retryHero.remoteUrl ?? null,
             latencyMs: retryHero.debug?.latencyMs ?? Date.now() - retryStart,
           };
-          lastHeroCall = retryHeroDebug;
           tracer.addImageGenerationCall(retryHeroDebug);
           if (retryHero.remoteUrl) {
-            await downloadUrlToFile(retryHero.remoteUrl, heroLocalPath);
+            await withRetry(
+              () => downloadUrlToFile(retryHero.remoteUrl!, heroLocalPath),
+              {
+                maxRetries: 3,
+                baseDelayMs: 1000,
+                label: "qa-retry-download-hero",
+              }
+            );
+            lastHeroCall = retryHeroDebug;
           }
         } catch (qaRetryErr) {
+          const errMsg =
+            qaRetryErr instanceof Error ? qaRetryErr.message : String(qaRetryErr);
           console.warn(
             `[pipeline] Non-fatal Add-mode hero QA retry failed for job ${job.id}; keeping initial hero:`,
-            qaRetryErr instanceof Error ? qaRetryErr.message : qaRetryErr
+            errMsg
           );
+          tracer.addEvent({
+            stage: "image_generation",
+            status: "failed",
+            timestamp: new Date().toISOString(),
+            details: {
+              qaRetryFailedForHero: true,
+              error: errMsg,
+            },
+          });
         }
       }
     }
@@ -1005,6 +1188,7 @@ export async function processJob(jobId: string): Promise<void> {
       clipPaths,
       outputPath: finalMp4Path,
       aspectRatio: targetAspectRatio,
+      baseDimensions: baseImageDimensions,
       audioPath,
       watermark: workerConfig.enablePreviewWatermark,
     });
