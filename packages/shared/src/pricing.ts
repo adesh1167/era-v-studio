@@ -14,39 +14,39 @@ export const GENERATION_COSTS: Record<OutputType, GenerationCostOption> = {
   selfie_pack: {
     type: "selfie_pack",
     credits: 2,
-    label: "HD Selfie Pack (5 Images)",
-    shortLabel: "5 HD Selfies",
-    durationBadge: "5X HD",
+    label: "HD Selfie Pack (3 photos)",
+    shortLabel: "3 HD photos",
+    durationBadge: "3X HD",
     description:
-      "5 high-detail Era V Farewell portraits with varied angles, crew framing, and golden-hour lighting.",
+      "3 detailed Era V Farewell portraits, each with different lighting and color.",
   },
   video_5s: {
     type: "video_5s",
     credits: 4,
-    label: "5s Tribute Clip (1080p)",
-    shortLabel: "5s Clip",
+    label: "5s Video (1080p)",
+    shortLabel: "5s Video",
     durationBadge: "00:05",
     description:
-      "Fast 1080p animated farewell clip ready for Discord, X, and Reels.",
+      "A quick 1080p clip, ready to post on Discord, X and Reels.",
   },
   video_10s: {
     type: "video_10s",
     credits: 6,
     label: "10s Era Transition (1080p)",
-    shortLabel: "10s Transition",
+    shortLabel: "10s Video",
     durationBadge: "00:10",
     description:
-      "Default cinematic 1080p Chapter V → Chapter VI motion clip built for TikTok and YouTube Shorts.",
+      "Our most popular video. Goes from Chapter V to Chapter VI, made for TikTok and YouTube Shorts.",
     recommended: true,
   },
   video_30s: {
     type: "video_30s",
     credits: 18,
-    label: "30s Cinematic Finale (1080p)",
-    shortLabel: "30s Cinematic",
+    label: "30s Finale (1080p)",
+    shortLabel: "30s Video",
     durationBadge: "00:30",
     description:
-      "Premium 3x10s stitched continuous narrative sequence with atmospheric soundtrack.",
+      "Our longest video: three connected 10 second scenes with music.",
   },
 };
 
@@ -60,12 +60,12 @@ export const CREDIT_PACKS: CreditPack[] = [
     ngnPrice: 7500,
     ngnKobo: 750000,
     description:
-      "Ideal for creating a 10s Era Transition video or 3 HD Selfie Packs.",
+      "Enough for one 10s transition or 3 HD Selfie Packs.",
     features: [
-      "6 generation credits (never expire)",
-      "Up to 3 HD Selfie Packs or 1x 10s Transition",
-      "1080p MP4 & lossless PNG downloads",
-      "14-day cloud Media Vault hosting",
+      "6 credits that never expire",
+      "Up to 3 HD Selfie Packs or one 10s video",
+      "1080p MP4 and PNG downloads",
+      "Files kept in your vault for 14 days",
     ],
   },
   {
@@ -78,12 +78,12 @@ export const CREDIT_PACKS: CreditPack[] = [
     ngnKobo: 1950000,
     popular: true,
     description:
-      "Best value for TikTok, Reels, YouTube Shorts, and stream outro tributes.",
+      "Great for TikTok, Reels, Shorts and stream outros.",
     features: [
-      "18 generation credits (save ~13%)",
-      "3x 10s Transitions or 1x 30s Cinematic Finale",
-      "Priority worker queue & email alerts",
-      "Commercial-safe original tribute art styles",
+      "18 credits (save about 13%)",
+      "3 10s videos or one 30s finale",
+      "Faster queue and email alerts",
+      "Original art styles, safe to post",
     ],
   },
   {
@@ -95,12 +95,12 @@ export const CREDIT_PACKS: CreditPack[] = [
     ngnPrice: 45000,
     ngnKobo: 4500000,
     description:
-      "Built for heavy creators, streamers, and full squad farewell series.",
+      "For heavy creators, streamers and full squad farewell series.",
     features: [
-      "45 generation credits (save ~20%)",
-      "7x 10s Transitions or 2x 30s Cinematic Finales",
-      "All 6 Era V Farewell tribute scenes",
-      "Zero watermarks on all paid exports",
+      "45 credits (save about 20%)",
+      "7 10s videos or 2 30s finales",
+      "All 6 Era V Farewell scenes",
+      "No watermarks on paid downloads",
     ],
   },
 ];
@@ -109,8 +109,33 @@ export function getCreditPackById(packId: string): CreditPack | undefined {
   return CREDIT_PACKS.find((pack) => pack.id === packId);
 }
 
-export function getGenerationCost(outputType: OutputType): number {
-  return GENERATION_COSTS[outputType].credits;
+export function parseCouplesModeExtraCredits(
+  rawValue: string | number | undefined | null
+): number {
+  if (typeof rawValue === "number") {
+    return Number.isFinite(rawValue) && rawValue > 0
+      ? Math.floor(rawValue)
+      : 0;
+  }
+  if (typeof rawValue === "string") {
+    const parsed = Number.parseInt(rawValue.trim(), 10);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  }
+  return 0;
+}
+
+export function getGenerationCost(
+  outputType: OutputType,
+  options?: {
+    isCouplesMode?: boolean;
+    couplesExtraCredits?: number;
+  }
+): number {
+  const base = GENERATION_COSTS[outputType].credits;
+  if (!options?.isCouplesMode) {
+    return base;
+  }
+  return base + parseCouplesModeExtraCredits(options.couplesExtraCredits);
 }
 
 export function formatPackPrice(pack: CreditPack, currency: CurrencyCode): string {

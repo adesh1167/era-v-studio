@@ -97,6 +97,10 @@ function mapDocToGenerationJob(
       typeof data.targetAspectRatio === "string"
         ? (data.targetAspectRatio as GenerationJob["targetAspectRatio"])
         : undefined,
+    ...(data.dryRun === true ? { dryRun: true } : {}),
+    ...(data.dryRunResult && typeof data.dryRunResult === "object"
+      ? { dryRunResult: data.dryRunResult as GenerationJob["dryRunResult"] }
+      : {}),
     outputUrls: Array.isArray(data.outputUrls)
       ? data.outputUrls.map((u) => String(u))
       : [],
@@ -272,7 +276,7 @@ export async function markJobFailedAndRefund(
 
 /**
  * Atomically marks a job as completed and optionally issues a bounded partial credit refund
- * (e.g., 1 credit refunded when a 5-image pack completes with 3/5 images).
+ * (e.g., 1 credit refunded when a 3-image pack completes with 2/3 images).
  */
 export async function completeJobWithOptionalPartialRefund(params: {
   jobId: string;

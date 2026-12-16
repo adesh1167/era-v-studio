@@ -7,6 +7,7 @@ import {
   getGenerationCost,
   getTemplatePlacementConfig,
   getTemplateTargetAspectRatio,
+  inferAspectRatioFromDimensions,
   type CharacterPlacementAction,
   type CharacterSlot,
   type JobDebugTrace,
@@ -17,7 +18,9 @@ import {
   getAdminDb,
   verifyBearerToken,
 } from "@/lib/firebase/admin";
+import { verifyAdminRequest } from "@/lib/adminAuth";
 import { getR2PublicUrl, uploadBufferToR2 } from "@/lib/r2";
+import { getServerCouplesExtraCredits } from "@/lib/couplesPricing";
 import { getSystemRuntimeSettings } from "@/lib/systemSettings";
 import { getDynamicTemplateById } from "@/lib/templateCatalog";
 import {
@@ -146,14 +149,6 @@ async function validateUploadedSelfie(
   return { ok: true, file: entry, buffer, mimeType: detectedMime };
 }
 
-function getCouplesExtraCredits(): number {
-  const parsed = Number.parseInt(
-    process.env.COUPLES_MODE_EXTRA_CREDITS ?? "0",
-    10
-  );
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
-}
-
 async function refundFailedDispatch(
   jobId: string,
   userId: string,
@@ -204,14 +199,14 @@ export async function POST(req: NextRequest) {
     decoded = await verifyBearerToken(req.headers.get("authorization"));
   } catch {
     return NextResponse.json(
-      { error: "Invalid or expired session token." },
+      { error: "Your session expired. Please sign in again." },
       { status: 401 }
     );
   }
 
   if (!decoded) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      { error: "Please sign in to continue." },
       { status: 401 }
     );
   }
@@ -249,20 +244,32 @@ export async function POST(req: NextRequest) {
     formData.get("placementAction") ?? ""
   ).trim();
   const selectedFaceIdsRaw = formData.get("selectedFaceIds");
+  const dryRunRequested =
+    String(formData.get("dryRun") ?? "").trim().toLowerCase() === "true";
+
+  if (dryRunRequested) {
+    const adminAuth = await verifyAdminRequest(req);
+    if (!adminAuth.ok) {
+      return NextResponse.json(
+        { error: "Admin privileges required for prompt dry-run mode." },
+        { status: 403 }
+      );
+    }
+  }
 
   const template = await getDynamicTemplateById(templateId, {
     includeNonLive: false,
   });
   if (!template) {
     return NextResponse.json(
-      { error: "Invalid preset template selected." },
+      { error: "Please pick a scene." },
       { status: 400 }
     );
   }
 
   if (!ALLOWED_OUTPUT_TYPES.has(outputTypeRaw as OutputType)) {
     return NextResponse.json(
-      { error: "Invalid output format selected." },
+      { error: "Please pick a format." },
       { status: 400 }
     );
   }
@@ -280,7 +287,7 @@ export async function POST(req: NextRequest) {
   const duoCapable = Boolean(template.supportsCouplesMode);
   if (characterSlot === "duo_both" && !duoCapable) {
     return NextResponse.json(
-      { error: "Couples Mode is not supported for the selected scene." },
+      { error: "This scene does not support Couples Mode." },
       { status: 400 }
     );
   }
@@ -384,6 +391,12 @@ export async function POST(req: NextRequest) {
 
   let selfie2MimeType: AllowedImageMime | null = null;
   let selfie2Buffer: Buffer | null = null;
+  if (selfie2Entry instanceof File && !duoCapable) {
+    return NextResponse.json(
+      { error: "This scene does not support Couples Mode." },
+      { status: 400 }
+    );
+  }
   if (characterSlot === "duo_both" || selfie2Entry instanceof File) {
     const selfie2Check = await validateUploadedSelfie(
       selfie2Entry,
@@ -402,7 +415,7 @@ export async function POST(req: NextRequest) {
   const workerCfg = getWorkerConfig();
   if (!workerCfg) {
     return NextResponse.json(
-      { error: "Generation worker is not configured yet." },
+      { error: "The Studio is not available right now. Please try again later." },
       { status: 503 }
     );
   }
@@ -411,12 +424,33 @@ export async function POST(req: NextRequest) {
   await ensureUserProfile(decoded);
 
   const adminDb = getAdminDb();
-  const baseCredits = getGenerationCost(outputType);
-  const couplesExtraCredits =
-    characterSlot === "duo_both" ? getCouplesExtraCredits() : 0;
-  const requiredCredits = baseCredits + couplesExtraCredits;
+  const isCouplesGeneration =
+    characterSlot === "duo_both" || Boolean(selfie2Buffer);
+  const couplesExtraCredits = getServerCouplesExtraCredits();
+  const requiredCredits = dryRunRequested
+    ? 0
+    : getGenerationCost(outputType, {
+        isCouplesMode: isCouplesGeneration,
+        couplesExtraCredits,
+      });
+  const effectiveRequestedSlot: CharacterSlot = isCouplesGeneration
+    ? "duo_both"
+    : characterSlot;
+  const baseAnnotation = template.annotations?.base;
+  const inferredBaseAspect =
+    baseAnnotation?.width && baseAnnotation?.height
+      ? inferAspectRatioFromDimensions(
+          baseAnnotation.width,
+          baseAnnotation.height
+        )
+      : baseAnnotation?.aspectRatio && baseAnnotation.aspectRatio !== "auto"
+        ? baseAnnotation.aspectRatio
+        : undefined;
   const targetAspectRatio =
-    template.defaultAspectRatio ??
+    inferredBaseAspect ??
+    (template.defaultAspectRatio && template.defaultAspectRatio !== "auto"
+      ? template.defaultAspectRatio
+      : undefined) ??
     getTemplateTargetAspectRatio(template.id, outputType);
   const jobRef = adminDb.collection("jobs").doc();
   const jobId = jobRef.id;
@@ -440,17 +474,19 @@ export async function POST(req: NextRequest) {
       const currentCredits =
         typeof userData.credits === "number" ? userData.credits : 0;
 
-      if (currentCredits < requiredCredits) {
+      if (requiredCredits > 0 && currentCredits < requiredCredits) {
         throw new InsufficientCreditsError(requiredCredits, currentCredits);
       }
 
       remainingCredits = currentCredits - requiredCredits;
       const nowIso = new Date().toISOString();
 
-      tx.update(userRef, {
-        credits: FieldValue.increment(-requiredCredits),
-        updatedAt: FieldValue.serverTimestamp(),
-      });
+      if (requiredCredits > 0) {
+        tx.update(userRef, {
+          credits: FieldValue.increment(-requiredCredits),
+          updatedAt: FieldValue.serverTimestamp(),
+        });
+      }
 
       tx.set(jobRef, {
         id: jobId,
@@ -463,10 +499,11 @@ export async function POST(req: NextRequest) {
         progress: 5,
         rawImageKey,
         rawImageUrl,
-        requestedSlot: characterSlot,
+        requestedSlot: effectiveRequestedSlot,
         placementAction,
         ...(selectedFaceIds.length > 0 ? { selectedFaceIds } : {}),
         targetAspectRatio,
+        ...(dryRunRequested ? { dryRun: true } : {}),
         ...(rawSelfieKey2 ? { rawSelfieKey2 } : {}),
         ...(rawSelfieUrl2 ? { rawSelfieUrl2 } : {}),
         outputUrls: [],
@@ -479,7 +516,7 @@ export async function POST(req: NextRequest) {
     if (error instanceof InsufficientCreditsError) {
       return NextResponse.json(
         {
-          error: "Insufficient credits for this generation.",
+          error: "You do not have enough credits for this.",
           requiredCredits: error.requiredCredits,
           availableCredits: error.availableCredits,
         },
@@ -489,7 +526,7 @@ export async function POST(req: NextRequest) {
 
     console.error("Failed to create generation job transaction:", error);
     return NextResponse.json(
-      { error: "Unable to reserve credits for generation. Please try again." },
+      { error: "We could not use your credits. Please try again." },
       { status: 500 }
     );
   }
@@ -543,6 +580,7 @@ export async function POST(req: NextRequest) {
         userEmail: decoded.email ?? "",
         templateId: template.id,
         outputType,
+        ...(dryRunRequested ? { dryRun: true } : {}),
         status: "dispatch_failed",
         currentStage: "worker_dispatch",
         failedStage: "worker_dispatch",
@@ -567,10 +605,11 @@ export async function POST(req: NextRequest) {
           creditsCharged: requiredCredits,
           rawImageKey,
           rawImageUrl,
-          requestedSlot: characterSlot,
+          requestedSlot: effectiveRequestedSlot,
           placementAction,
           ...(selectedFaceIds.length > 0 ? { selectedFaceIds } : {}),
           targetAspectRatio,
+          ...(dryRunRequested ? { dryRun: true } : {}),
           ...(rawSelfieKey2 ? { rawSelfieKey2 } : {}),
           ...(rawSelfieUrl2 ? { rawSelfieUrl2 } : {}),
         },
@@ -645,6 +684,7 @@ export async function POST(req: NextRequest) {
       status: "queued",
       creditsCharged: requiredCredits,
       remainingCredits,
+      dryRun: dryRunRequested,
     },
     { status: 202 }
   );

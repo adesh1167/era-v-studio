@@ -26,6 +26,7 @@ import {
   type PaymentProvider,
 } from "@retro-studio/shared";
 import { useAuth } from "@/components/AuthProvider";
+import { getClientCouplesExtraCredits } from "@/lib/couplesPricing";
 import {
   Alert,
   Badge,
@@ -40,24 +41,25 @@ import {
 interface PricingClientProps {
   initialCurrency: CurrencyCode;
   detectedCountry: string | null;
+  couplesExtraCredits?: number;
 }
 
 const COST_ROWS: MissionCostRow[] = [
   {
     option: GENERATION_COSTS.selfie_pack,
-    delivery: "5 lossless PNG portraits",
+    delivery: "3 PNG photos",
   },
   {
     option: GENERATION_COSTS.video_5s,
-    delivery: "5s 1080p MP4 clip",
+    delivery: "5 second 1080p video",
   },
   {
     option: GENERATION_COSTS.video_10s,
-    delivery: "10s 1080p MP4 clip",
+    delivery: "10 second 1080p video",
   },
   {
     option: GENERATION_COSTS.video_30s,
-    delivery: "30s stitched 1080p MP4 + audio",
+    delivery: "30 second 1080p video with sound",
   },
 ];
 
@@ -143,7 +145,7 @@ function CheckoutReturnBanner({ onVerified }: CheckoutReturnBannerProps) {
           setVerifyState("pending");
           setVerifyMessage(
             data.message ||
-              "Payment is still pending confirmation. You can re-check it in your transaction list below."
+              "Your payment is still being confirmed. You can check again in your purchases below."
           );
           onVerified();
         }
@@ -151,7 +153,7 @@ function CheckoutReturnBanner({ onVerified }: CheckoutReturnBannerProps) {
         if (!cancelled) {
           setVerifyState("pending");
           setVerifyMessage(
-            "Could not reach verification right now. Use Confirm Status in your transactions below."
+            "We could not check your payment just now. Use Check status in your purchases below."
           );
         }
       }
@@ -192,12 +194,12 @@ function CheckoutReturnBanner({ onVerified }: CheckoutReturnBannerProps) {
           <p className="text-sm font-semibold text-foreground">
             {verifyState === "verifying"
               ? `Confirming ${providerLabel} payment...`
-              : `Payment returned from ${providerLabel}`}
-            {matchedPack ? ` — ${matchedPack.name}` : ""}
+              : `Back from ${providerLabel}`}
+            {matchedPack ? `: ${matchedPack.name}` : ""}
           </p>
           <p className="text-xs leading-relaxed text-success-pale/90">
             {verifyMessage ??
-              "Your credits will reflect automatically as soon as verification completes."}
+              "Your credits will show up as soon as your payment is confirmed."}
           </p>
         </div>
       </div>
@@ -207,7 +209,7 @@ function CheckoutReturnBanner({ onVerified }: CheckoutReturnBannerProps) {
         size="md"
         className="shrink-0 px-4 font-mono"
       >
-        Launch Studio
+        Open the Studio
       </ButtonLink>
     </div>
   );
@@ -230,7 +232,9 @@ function formatRemainingWindow(expiresAt?: string | null): string | null {
 export function PricingClient({
   initialCurrency,
   detectedCountry,
+  couplesExtraCredits,
 }: PricingClientProps) {
+  const extraCouplesCredits = getClientCouplesExtraCredits(couplesExtraCredits);
   const router = useRouter();
   const { user, profile, loading: authLoading, getIdToken } = useAuth();
 
@@ -331,7 +335,7 @@ export function PricingClient({
 
       if (res.ok && data.status === "completed") {
         setTxFeedback(
-          `Transaction confirmed! ${data.credits ?? tx.credits} credits added to your balance.`
+          `Payment confirmed. ${data.credits ?? tx.credits} credits added to your balance.`
         );
       } else {
         setTxFeedback(
@@ -341,7 +345,7 @@ export function PricingClient({
 
       await fetchTransactions();
     } catch {
-      setTxFeedback("Network error while confirming transaction status.");
+      setTxFeedback("Network error. Please try again.");
     } finally {
       setConfirmingTxId(null);
     }
@@ -381,7 +385,7 @@ export function PricingClient({
       if (!response.ok || !payload.url) {
         setErrorMsg(
           payload.error ||
-            "Unable to start checkout right now. Please try again."
+            "We could not start checkout. Please try again."
         );
         return;
       }
@@ -389,7 +393,7 @@ export function PricingClient({
       window.location.assign(payload.url);
     } catch {
       setErrorMsg(
-        "Network error starting checkout. Please check your connection."
+        "Network error. Please check your connection and try again."
       );
     } finally {
       setActivePackId(null);
@@ -405,13 +409,13 @@ export function PricingClient({
       {/* Header & Currency Toggle */}
       <div className="mx-auto max-w-3xl text-center">
         <h1 className="font-display text-4xl tracking-wide text-foreground sm:text-6xl">
-          TRANSPARENT CREDITS,{" "}
+          SIMPLE CREDITS,{" "}
           <span className="text-brand-gradient">NO SUBSCRIPTIONS.</span>
         </h1>
 
         <p className="mt-4 text-sm leading-relaxed text-muted-soft sm:text-base">
-          Buy credits once and deploy them across all Era V Farewell scenes and
-          upcoming Game Worlds—credits never expire, and failed renders are
+          Buy credits once and use them on any Era V Farewell scene and
+          future world. Credits never expire, and failed creations are
           refunded automatically.
         </p>
 
@@ -431,7 +435,7 @@ export function PricingClient({
                 currency === "USD" ? "shadow-sm" : ""
               }`}
             >
-              USD ($) — Global / Polar
+              USD ($) Global
             </Button>
             <Button
               variant={currency === "NGN" ? "primary" : "ghost"}
@@ -442,17 +446,17 @@ export function PricingClient({
                 currency === "NGN" ? "shadow-sm" : ""
               }`}
             >
-              NGN (₦) — Nigeria / Paystack
+              NGN (₦) Nigeria
             </Button>
           </div>
 
           <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
             <Globe className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
             <span>
-              GATEWAY: <strong className="text-muted-soft">{gatewayName}</strong>
+              PAY WITH <strong className="text-muted-soft">{gatewayName}</strong>
               {detectedCountry
-                ? ` • REGION: ${detectedCountry}`
-                : " • AUTO-ROUTED (TOGGLE ANYTIME)"}
+                ? ` (${detectedCountry})`
+                : " (you can switch currency anytime)"}
             </span>
           </p>
 
@@ -466,7 +470,7 @@ export function PricingClient({
               }
               className="font-semibold tracking-normal"
             >
-              {profile?.email || user.email} • BALANCE:{" "}
+              {profile?.email || user.email}, BALANCE:{" "}
               <strong>{profile?.credits ?? 0} CR</strong>
             </Badge>
           ) : null}
@@ -482,7 +486,7 @@ export function PricingClient({
       {/* Credit Pack Grid */}
       <section aria-labelledby="credit-packs-heading" className="mt-12">
         <h2 id="credit-packs-heading" className="visually-hidden">
-          Available Credit Packs
+          Credit packs
         </h2>
 
         <div className="grid gap-6 md:grid-cols-3">
@@ -527,7 +531,7 @@ export function PricingClient({
                         <CreditCard className="h-4 w-4" aria-hidden="true" />
                       )}
                       <span>
-                        {isBusy ? "Redirecting to checkout..." : buttonLabel}
+                        {isBusy ? "Taking you to checkout..." : buttonLabel}
                       </span>
                     </Button>
                   }
@@ -545,12 +549,18 @@ export function PricingClient({
             id="credit-costs-heading"
             className="font-display text-3xl tracking-wide text-foreground"
           >
-            CREDIT COST PER MISSION
+            WHAT THINGS COST
           </h2>
           <p className="mt-1 text-sm text-muted">
-            Credits are deducted atomically when your mission enters the queue
-            and refunded automatically if processing permanently fails.
+            Credits are taken when you start a creation
+            and returned automatically if it fails.
           </p>
+          {extraCouplesCredits > 0 ? (
+            <p className="mt-2 inline-flex items-center rounded-lg border border-primary-soft/30 bg-primary/10 px-3 py-1 font-mono text-xs font-semibold text-primary-pale">
+              Couples Mode (2 photos) adds +{extraCouplesCredits} CR to any
+              format.
+            </p>
+          ) : null}
         </div>
 
         <MissionCostCarousel
@@ -566,7 +576,7 @@ export function PricingClient({
         >
           <table className="pricing-table text-left text-sm">
             <caption id="credit-costs-caption" className="visually-hidden">
-              Credit cost breakdown for each AI generation output format
+              Credit cost for each format
             </caption>
             <thead className="bg-surface-elevated font-mono text-xs font-semibold tracking-wider text-muted-soft uppercase">
               <tr>
@@ -580,7 +590,7 @@ export function PricingClient({
                   Delivery
                 </th>
                 <th scope="col" className="border-b border-white/10 px-5 py-3.5">
-                  Included Details
+                  Details
                 </th>
               </tr>
             </thead>
@@ -625,10 +635,10 @@ export function PricingClient({
                 id="transactions-heading"
                 className="font-display text-3xl tracking-wide text-foreground"
               >
-                PENDING &amp; RECENT TRANSACTIONS
+                YOUR PURCHASES
               </h2>
               <p className="mt-1 text-sm text-muted">
-                Initiated checkouts remain confirmable for up to 72 hours.
+                You can confirm a started checkout for up to 72 hours.
               </p>
             </div>
             <Button
@@ -654,11 +664,11 @@ export function PricingClient({
 
           {txLoading && transactions.length === 0 ? (
             <Card variant="panel" padding="md" className="text-sm text-muted">
-              Loading your transactions...
+              Loading your purchases...
             </Card>
           ) : transactions.length === 0 ? (
             <Card variant="panel" padding="md" className="text-sm text-muted">
-              No initiated or completed credit purchases yet.
+              No purchases yet.
             </Card>
           ) : (
             <div className="space-y-3">
@@ -714,8 +724,8 @@ export function PricingClient({
                         ) : null}
                       </div>
                       <p className="font-mono text-xs text-muted">
-                        {tx.provider.toUpperCase()} • {amountDisplay} • REF:{" "}
-                        {tx.transactionId} •{" "}
+                        {tx.provider.toUpperCase()}, {amountDisplay}, REF:{" "}
+                        {tx.transactionId},{" "}
                         {new Date(tx.createdAt).toLocaleString()}
                       </p>
                       {tx.statusReason ? (
@@ -740,7 +750,7 @@ export function PricingClient({
                           <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
                         <span>
-                          {isConfirming ? "Confirming..." : "Confirm Status"}
+                          {isConfirming ? "Checking..." : "Check status"}
                         </span>
                       </Button>
                     ) : null}
@@ -764,8 +774,8 @@ export function PricingClient({
             aria-hidden="true"
           />
           <p className="leading-relaxed">
-            Payments are securely processed by Polar.sh (USD, tax-compliant
-            Merchant of Record) and Paystack (NGN cards, bank transfer, and
+            Payments are handled securely by Polar.sh (USD) and
+            Paystack (NGN cards, bank transfer and
             USSD).
           </p>
         </div>

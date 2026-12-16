@@ -24,6 +24,16 @@ env:
     value: "0"
     availability:
       - RUNTIME
+  - variable: COUPLES_MODE_EXTRA_CREDITS
+    value: "1"
+    availability:
+      - BUILD
+      - RUNTIME
+  - variable: NEXT_PUBLIC_COUPLES_MODE_EXTRA_CREDITS
+    value: "1"
+    availability:
+      - BUILD
+      - RUNTIME
   - variable: POLAR_ENV
     value: "sandbox"
     availability:

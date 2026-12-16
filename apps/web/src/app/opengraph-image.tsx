@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const alt =
-  "Era V Studio — One Last Selfie Before The Next Era";
+  "Era V Studio: One Last Selfie Before The Next Era";
 export const size = {
   width: 1200,
   height: 630,
@@ -38,7 +38,7 @@ export default function OpenGraphImage() {
           }}
         >
           <span>ERA V STUDIO</span>
-          <span style={{ color: "#f43f5e" }}>CHAPTER V → CHAPTER VI</span>
+          <span style={{ color: "#f43f5e" }}>CHAPTER V TO CHAPTER VI</span>
         </div>
 
         <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -60,8 +60,8 @@ export default function OpenGraphImage() {
               maxWidth: "860px",
             }}
           >
-            West Coast Heist farewell squad portraits &amp; 1080p Chapter
-            transition clips built for creators.
+            Farewell squad selfies and 1080p videos
+            made for creators.
           </div>
         </div>
 
@@ -73,7 +73,7 @@ export default function OpenGraphImage() {
             color: "#e4e4e7",
           }}
         >
-          <span>5 HD Portraits (2 Credits)</span>
+          <span>3 HD Portraits (2 Credits)</span>
           <span style={{ color: "#f59e0b" }}>•</span>
           <span>10s Era Transition (6 Credits)</span>
           <span style={{ color: "#f43f5e" }}>•</span>

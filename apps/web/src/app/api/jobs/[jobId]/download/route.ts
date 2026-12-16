@@ -45,14 +45,14 @@ export async function POST(
     decoded = await verifyBearerToken(req.headers.get("authorization"));
   } catch {
     return NextResponse.json(
-      { error: "Invalid or expired session token." },
+      { error: "Your session expired. Please sign in again." },
       { status: 401 }
     );
   }
 
   if (!decoded) {
     return NextResponse.json(
-      { error: "Authentication required." },
+      { error: "Please sign in to continue." },
       { status: 401 }
     );
   }
@@ -80,13 +80,13 @@ export async function POST(
 
     const snap = await getAdminDb().collection("jobs").doc(jobId).get();
     if (!snap.exists) {
-      return NextResponse.json({ error: "Mission not found." }, { status: 404 });
+      return NextResponse.json({ error: "We could not find this creation." }, { status: 404 });
     }
 
     const data = snap.data() ?? {};
     if (String(data.userId ?? "") !== decoded.uid) {
       return NextResponse.json(
-        { error: "You do not have permission to download this mission." },
+        { error: "You cannot download this file." },
         { status: 403 }
       );
     }
@@ -97,7 +97,7 @@ export async function POST(
 
     if (data.status !== "completed" || outputUrls.length === 0) {
       return NextResponse.json(
-        { error: "Mission outputs are not ready for download yet." },
+        { error: "Your files are not ready yet." },
         { status: 409 }
       );
     }
@@ -117,12 +117,19 @@ export async function POST(
         index,
         isVideo,
       });
+      const lowerKey = key.toLowerCase();
+      const imageMeta =
+        lowerKey.endsWith(".jpg") || lowerKey.endsWith(".jpeg")
+          ? { ext: "jpg", contentType: "image/jpeg" }
+          : lowerKey.endsWith(".webp")
+            ? { ext: "webp", contentType: "image/webp" }
+            : { ext: "png", contentType: "image/png" };
       const filename = sanitizeDownloadFilename(
         isVideo
           ? `era-v-${baseSlug}-${shortId}.mp4`
-          : `era-v-${baseSlug}-${shortId}-${index + 1}.png`
+          : `era-v-${baseSlug}-${shortId}-${index + 1}.${imageMeta.ext}`
       );
-      const contentType = isVideo ? "video/mp4" : "image/png";
+      const contentType = isVideo ? "video/mp4" : imageMeta.contentType;
       return { key, filename, contentType };
     });
 
@@ -134,7 +141,7 @@ export async function POST(
       const target = items[requestedIndex];
       if (!target) {
         return NextResponse.json(
-          { error: "Requested output index does not exist." },
+          { error: "We could not find that file." },
           { status: 400 }
         );
       }

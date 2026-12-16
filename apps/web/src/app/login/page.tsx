@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/AuthForm";
 export const metadata: Metadata = {
   title: "Log In",
   description:
-    "Log in to Era V Studio to create Era V Farewell selfies and 1080p Chapter transition videos.",
+    "Log in to Era V Studio to make Era V Farewell selfies and videos.",
 };
 
 export default function LoginPage() {

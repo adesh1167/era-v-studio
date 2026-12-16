@@ -218,7 +218,7 @@ export function MissionCostCarousel({
             size="icon-md"
             disabled={activeIndex === 0}
             onClick={() => handleStep(-1)}
-            aria-label="Previous mission format"
+            aria-label="Previous format"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -228,7 +228,7 @@ export function MissionCostCarousel({
             size="icon-md"
             disabled={activeIndex === rows.length - 1}
             onClick={() => handleStep(1)}
-            aria-label="Next mission format"
+            aria-label="Next format"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -240,7 +240,7 @@ export function MissionCostCarousel({
         ref={trackRef}
         tabIndex={0}
         role="group"
-        aria-label="Mission credit cost formats"
+        aria-label="Credit cost by format"
         className="mission-carousel-track flex w-full flex-nowrap gap-3 overflow-x-auto snap-x snap-mandatory overscroll-x-contain py-1 [scrollbar-width:none] [touch-action:manipulation] motion-safe:scroll-smooth [&::-webkit-scrollbar]:hidden"
       >
         {rows.map(({ option, delivery }, idx) => (
@@ -289,7 +289,7 @@ export function MissionCostCarousel({
 
                 <div>
                   <p className="font-mono text-[10px] tracking-widest text-muted uppercase">
-                    Included Details
+                    Details
                   </p>
                   <p className="mt-1 text-xs leading-relaxed text-muted-soft">
                     {option.description}
@@ -307,7 +307,7 @@ export function MissionCostCarousel({
 
       {/* Slide markers */}
       <nav
-        aria-label="Choose a mission format"
+        aria-label="Choose a format"
         className="mt-4 flex items-center justify-center gap-1"
       >
         {rows.map(({ option }, idx) => {

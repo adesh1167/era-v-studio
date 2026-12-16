@@ -14,31 +14,31 @@ export default function PrivacyPage() {
     <LegalDocument title="PRIVACY POLICY">
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          1. Data We Collect
+          1. What we collect
         </h2>
         <p>
-          We collect your account email, authentication identifier, credit
-          transaction records, and the selfie images you upload solely to
-          provide AI generation and Media Vault delivery.
+          We collect your email, your sign-in ID, your credit purchases
+          and the selfies you upload. We use them only to make your
+          photos and videos and keep them in your vault.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          2. Media Retention &amp; Auto-Deletion
+          2. How long we keep your files
         </h2>
         <p>
-          Raw uploaded selfies are stored in Cloudflare R2 and automatically
-          deleted after 24 hours. Generated portraits and 1080p videos remain
-          available in your Media Vault for 14 days before automatic expiration.
+          Your uploaded selfies are deleted automatically after 24 hours.
+          Your finished photos and 1080p videos stay in your vault for 14 days,
+          then they are deleted.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">3. Payments</h2>
         <p>
-          Payments are processed securely by Polar.sh (USD) and Paystack (NGN).
-          We do not store your credit card numbers on our servers.
+          Payments are handled by Polar.sh (USD) and Paystack (NGN).
+          We never store your card number.
         </p>
       </section>
 

@@ -41,7 +41,7 @@ export function SiteHeader() {
               ERA V <span className="text-primary">STUDIO</span>
             </span>
             <span className="truncate font-mono text-[9px] tracking-[0.2em] text-muted uppercase">
-              Farewell Tribute Launcher
+              Farewell Tribute
             </span>
           </div>
         </Link>
@@ -102,7 +102,7 @@ export function SiteHeader() {
                 size="xs"
                 className="hidden min-h-8 shrink-0 whitespace-nowrap px-3.5 py-2 md:inline-flex"
               >
-                Launch Studio
+                Open Studio
               </ButtonLink>
               <Button
                 variant="secondary"

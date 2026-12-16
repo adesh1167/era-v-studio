@@ -210,6 +210,11 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     >
                       {activeTrace.status}
                     </Badge>
+                    {activeTrace.dryRun ? (
+                      <Badge variant="secondary" size="xs">
+                        DRY RUN
+                      </Badge>
+                    ) : null}
                     <span className="font-mono text-foreground">
                       {activeTrace.failedStage ?? activeTrace.currentStage}
                     </span>
@@ -521,7 +526,9 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               {activeTrace.imageGeneration.length === 0 &&
               activeTrace.videoGeneration.length === 0 ? (
                 <Alert variant="warning">
-                  No image or video generation calls recorded for this run.
+                  {activeTrace.dryRun
+                    ? "Dry run job: stopped after Gemini Prompt Director; image and video generation were skipped."
+                    : "No image or video generation calls recorded for this run."}
                 </Alert>
               ) : null}
 

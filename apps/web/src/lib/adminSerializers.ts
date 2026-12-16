@@ -112,6 +112,12 @@ export function serializeAdminJob(
       typeof data.targetAspectRatio === "string"
         ? (data.targetAspectRatio as AdminJobView["targetAspectRatio"])
         : undefined,
+    ...(data.dryRun === true ? { dryRun: true } : {}),
+    ...(data.dryRunResult &&
+    typeof data.dryRunResult === "object" &&
+    Array.isArray((data.dryRunResult as { prompts?: unknown }).prompts)
+      ? { dryRunResult: data.dryRunResult as AdminJobView["dryRunResult"] }
+      : {}),
     outputUrls: Array.isArray(data.outputUrls)
       ? data.outputUrls.map((u) => String(u))
       : [],

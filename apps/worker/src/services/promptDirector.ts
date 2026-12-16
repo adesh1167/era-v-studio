@@ -3,8 +3,10 @@ import {
   type CharacterPlacementAction,
   type CharacterSlot,
   type DetectedFaceAnnotation,
+  type FaceBoundingBox,
   type OutputType,
   type PromptDirectorDebugTrace,
+  type ResolvedCharacterSlot,
   type RetroTemplate,
   type TargetAspectRatio,
   type TemplateAssetAnnotation,
@@ -21,14 +23,33 @@ const NormalizedFaceBoxSchema = z.object({
   xmax: z.number().min(0).max(1000),
 });
 
+const GeminiDirectorOutputSchema = z.object({
+  validUpload: z.boolean(),
+  rejectionReason: z.string().nullable(),
+  resolvedSlot: z.enum(["solo", "male_lead", "female_lead", "duo_both"]),
+  selfie1FaceBox: NormalizedFaceBoxSchema.nullable().optional(),
+  selfie2FaceBox: NormalizedFaceBoxSchema.nullable().optional(),
+  baseEditPrompt: z.string(),
+  fluxPrompts: z.array(z.string()).min(1).max(3).optional(),
+  sunglassesTargetClause: z.string().nullable().optional(),
+  klingPrompt: z.string().nullable(),
+  klingPrompts: z.array(z.string()).min(1).max(3).nullable().optional(),
+});
+
+type GeminiDirectorOutput = z.infer<typeof GeminiDirectorOutputSchema>;
+
 export const PromptDirectorResultSchema = z.object({
   validUpload: z.boolean(),
   rejectionReason: z.string().nullable(),
   resolvedSlot: z.enum(["solo", "male_lead", "female_lead", "duo_both"]),
   selfie1FaceBox: NormalizedFaceBoxSchema.nullable().optional(),
   selfie2FaceBox: NormalizedFaceBoxSchema.nullable().optional(),
-  fluxPrompts: z.array(z.string()).min(1).max(5),
+  baseEditPrompt: z.string().optional(),
+  sunglassesTargetClause: z.string().nullable().optional(),
+  fluxPrompts: z.array(z.string()).min(1).max(3),
+  styleEditPrompts: z.array(z.string()).length(4).optional(),
   klingPrompt: z.string().nullable(),
+  klingPrompts: z.array(z.string()).min(1).max(3).optional(),
 });
 
 export type PromptDirectorResult = z.infer<typeof PromptDirectorResultSchema>;
@@ -46,6 +67,35 @@ export interface PromptDirectorInput {
   selfie1Buffer?: Buffer;
   selfie2Buffer?: Buffer;
   hasSecondSelfie: boolean;
+}
+
+export interface FaceScaleMetrics {
+  headHeightPct: number;
+  eyeLinePct: number;
+}
+
+export interface EnrichedDetectedFace extends DetectedFaceAnnotation {
+  headHeightPct: number;
+  eyeLinePct: number;
+}
+
+export function computeFaceScaleMetrics(
+  box: FaceBoundingBox
+): FaceScaleMetrics {
+  const heightSpan = Math.max(0, box.ymax - box.ymin);
+  const headHeightPct = Math.round((heightSpan / 10) * 10) / 10;
+  const eyeLinePct =
+    Math.round(((box.ymin + heightSpan * 0.42) / 10) * 10) / 10;
+  return { headHeightPct, eyeLinePct };
+}
+
+function enrichFaceWithScale(
+  face: DetectedFaceAnnotation
+): EnrichedDetectedFace {
+  return {
+    ...face,
+    ...computeFaceScaleMetrics(face.box),
+  };
 }
 
 function resolveTargetAndFrozenFaces(
@@ -76,7 +126,10 @@ function resolveTargetAndFrozenFaces(
 
   const maxTargets = hasSecondSelfie ? 2 : 1;
   if (orderedTargets.length === 0) {
-    orderedTargets = detectedFaces.slice(0, Math.min(maxTargets, detectedFaces.length));
+    orderedTargets = detectedFaces.slice(
+      0,
+      Math.min(maxTargets, detectedFaces.length)
+    );
   } else {
     orderedTargets = orderedTargets.slice(0, maxTargets);
   }
@@ -89,22 +142,43 @@ function resolveTargetAndFrozenFaces(
   return { targetFaces: orderedTargets, frozenFaces };
 }
 
+function countToWords(count: number): string {
+  const words: Record<number, string> = {
+    0: "zero",
+    1: "one",
+    2: "two",
+    3: "three",
+    4: "four",
+    5: "five",
+    6: "six",
+    7: "seven",
+    8: "eight",
+  };
+  return words[count] ?? String(count);
+}
+
 function buildPlacementDirective(params: {
   effectivePlacement: CharacterPlacementAction;
   hasSecondSelfie: boolean;
   baseCharacterCount: number;
-  targetAspectRatio: TargetAspectRatio;
-  targetFaces: DetectedFaceAnnotation[];
-  frozenFaces: DetectedFaceAnnotation[];
+  targetFaces: EnrichedDetectedFace[];
+  frozenFaces: EnrichedDetectedFace[];
+  baseAnnotation?: TemplateAssetAnnotation;
 }): string {
   const {
     effectivePlacement,
     hasSecondSelfie,
     baseCharacterCount,
-    targetAspectRatio,
     targetFaces,
     frozenFaces,
+    baseAnnotation,
   } = params;
+
+  const wardrobeHint =
+    baseAnnotation?.wardrobeStyle || "natural attire fitting the scene";
+  const cameraHint = baseAnnotation?.cameraGeometry
+    ? `${baseAnnotation.cameraGeometry.shotType} (${baseAnnotation.cameraGeometry.lensFeel}, ${baseAnnotation.cameraGeometry.cameraAngle})`
+    : "the base camera framing and lens feel";
 
   if (effectivePlacement === "add") {
     const addedCount = hasSecondSelfie ? 2 : 1;
@@ -112,48 +186,468 @@ function buildPlacementDirective(params: {
 
     if (baseCharacterCount === 0) {
       return hasSecondSelfie
-        ? "BASE -> ADDITION -> FINAL RESULT (2 PEOPLE ADDED ON LEFT & RIGHT INTO BASE SCENERY): Start from @image1 as the base image preserving 100% of its framing and environment untouched; ADD two new people into the scene (@image2 on the LEFT side, @image3 on the RIGHT side) in clean unbranded West Coast outfits; conclude by emphasizing that the final result is a realistic group photo of both people naturally integrated into @image1."
-        : "BASE -> ADDITION -> FINAL RESULT (1 PERSON ADDED INTO BASE SCENERY): Start from @image1 as the base image preserving 100% of its framing and environment untouched; ADD one new person from @image2 into the open foreground space in a clean unbranded West Coast outfit; conclude by emphasizing that the final result is a realistic photograph of that person naturally integrated into @image1.";
+        ? `CHARACTER ADDITION (2 PEOPLE INTO BASE SCENERY -> 2 PEOPLE TOTAL): Use the exact background from @image1 (${cameraHint}). Add the person from @image2 and the person from @image3 in dedicated sentences, preserving each person's exact face, skin tone and features, hairstyle, notable facial hair, and actual visible headwear/outfit (falling back to ${wardrobeHint} only for head-only crops or period/costume worlds), together naturally with consistent lighting and color across everyone, natural skin texture, and everyone fully in frame.`
+        : `CHARACTER ADDITION (1 PERSON INTO BASE SCENERY -> 1 PERSON TOTAL): Use the exact background from @image1 (${cameraHint}). Add the person from @image2 preserving their exact face, skin tone and features, hairstyle, notable facial hair, and actual visible headwear/outfit (falling back to ${wardrobeHint} only for head-only crops or period/costume worlds), with consistent lighting and color, natural skin texture, and fully in frame.`;
     }
 
-    const basePeoplePhrase =
-      baseCharacterCount === 1
-        ? "the 1 original character"
-        : `all ${baseCharacterCount} original characters`;
-
-    const frozenCastList =
+    const originalCastList =
       frozenFaces.length > 0
-        ? ` Frozen @image1 cast to preserve 100% UNCHANGED in Stage 1 (keep their original faces, eyewear/sunglasses, skin tones, poses, and outfits): ${frozenFaces
-            .map((face) => `${face.label} (${face.position}, wearing ${face.clothing})`)
+        ? ` Original subjects from @image1 to include with their exact faces, hairstyles and outfits: ${frozenFaces
+            .map(
+              (face) =>
+                `${face.label} (wearing ${face.clothing}, ${face.poseAndExpression})`
+            )
             .join("; ")}.`
         : "";
 
     return hasSecondSelfie
-      ? `BASE -> ADDITION -> FINAL RESULT (COUPLES — ADD 2 PEOPLE ON BOTH LEFT & RIGHT -> ${totalCount} PEOPLE TOTAL): (1) Start by anchoring @image1 as the base image with its exact framing, background landmarks, and ${basePeoplePhrase} completely untouched in their original positions; (2) ADD two new people into the open flanking spaces of @image1—place @image2 on the LEFT side and @image3 on the RIGHT side, dressed in clean concrete unbranded West Coast outfits (NEVER copy raw selfie shirts/text); (3) Conclude by emphasizing that the final result is a cohesive, realistic group photo of all ${totalCount} distinct people together with unified lighting, zero duplication, and zero replacement.${frozenCastList}`
-      : `BASE -> ADDITION -> FINAL RESULT (SOLO — ADD 1 PERSON ON OPEN SIDE -> ${totalCount} PEOPLE TOTAL): (1) Start by anchoring @image1 as the base image with its exact framing, background landmarks, and ${basePeoplePhrase} completely untouched in their original positions; (2) ADD one new person from @image2 into the open space on the LEFT or RIGHT side beside them, dressed in a clean concrete unbranded West Coast outfit (NEVER copy raw selfie shirt/text); (3) Conclude by emphasizing that the final result is a cohesive, realistic group photo of all ${totalCount} distinct people together with unified lighting, zero duplication, and zero replacement.${frozenCastList}`;
+      ? `CHARACTER ADDITION (COUPLES -> ${baseCharacterCount} ORIGINAL + 2 ADDED = ${totalCount} FRIENDS/PEOPLE TOTAL): Use the exact background from @image1 (${cameraHint}). Include all ${baseCharacterCount} original subjects from @image1 with their exact faces, hairstyles and outfits. Write a dedicated sentence adding the person from @image2 and a separate dedicated sentence adding the person from @image3, preserving each person's exact face, skin tone and features, hairstyle, notable facial hair, and actual visible headwear/outfit (falling back to ${wardrobeHint} only for head-only crops or period/costume worlds). Bring all ${totalCount} people close together in a natural candid group pose (arms around each other's shoulders, laughing and smiling genuinely, relaxed candid friendship energy) with consistent lighting and color across everyone, natural skin texture, and everyone fully in frame.${originalCastList}`
+      : `CHARACTER ADDITION (SOLO -> ${baseCharacterCount} ORIGINAL + 1 ADDED = ${totalCount} FRIENDS/PEOPLE TOTAL): Use the exact background from @image1 (${cameraHint}). Include all ${baseCharacterCount} original subjects from @image1 with their exact faces, hairstyles and outfits. Write a dedicated sentence adding the person from @image2, preserving their exact face, skin tone and features, hairstyle, notable facial hair, and actual visible headwear/outfit (falling back to ${wardrobeHint} only for head-only crops or period/costume worlds). Bring all ${totalCount} people close together in a natural candid group pose (arms around each other's shoulders, laughing and smiling genuinely, relaxed candid friendship energy) with consistent lighting and color across everyone, natural skin texture, and everyone fully in frame.${originalCastList}`;
   }
 
   if (targetFaces.length > 0) {
     const frozenSummary =
       frozenFaces.length === 0
-        ? "There are 0 other characters in @image1; do NOT invent extra people."
-        : `EVERY other character in @image1 (${frozenFaces.length} frozen character${frozenFaces.length === 1 ? "" : "s"}: ${frozenFaces
-            .map((face) => `${face.label} at ${face.position} wearing ${face.clothing}`)
-            .join("; ")}) MUST remain 100% unchanged in face, hair, skin tone, and clothing.`;
+        ? "This is a single-subject frame; use the exact background and framing from @image1."
+        : `Include all ${frozenFaces.length} other subject${frozenFaces.length === 1 ? "" : "s"} from @image1 with their exact faces, hairstyles and outfits: ${frozenFaces
+            .map(
+              (face) =>
+                `${face.label} (${face.position}, wearing ${face.clothing}, ${face.poseAndExpression})`
+            )
+            .join("; ")}.`;
 
     if (hasSecondSelfie && targetFaces.length >= 2) {
       const f1 = targetFaces[0];
       const f2 = targetFaces[1];
-      return `CHARACTER REPLACEMENT (COUPLES DUO — USER-SELECTED FACES): Replace ONLY these two user-selected characters in @image1 (describe each visually by position/pose/original clothing in fluxPrompts—NEVER emit raw IDs like "${f1.faceId}" or "${f2.faceId}"; these targets ALWAYS override any person mentioned in baseAnnotation.fixedElements): (1) replace "${f1.label}" (${f1.position}, original clothing: ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) with @image2; (2) replace "${f2.label}" (${f2.position}, original clothing: ${f2.clothing}, pose: ${f2.poseAndExpression}, exposed skin: ${f2.visibleSkinAreas.join(", ")}) with @image3. Keep @image1's poses and gestures; for same-gender targets KEEP @image1's original outfit cleanly, and for cross-gender targets use a clean unbranded casual top matching the scene palette (NEVER copy raw selfie shirts/text/jerseys). ${frozenSummary}`;
+      return `CHARACTER REPLACEMENT (COUPLES DUO): Replace ${f1.label} (${f1.position}, wearing ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) with the person from @image2 and replace ${f2.label} (${f2.position}, wearing ${f2.clothing}, pose: ${f2.poseAndExpression}, exposed skin: ${f2.visibleSkinAreas.join(", ")}) with the person from @image3. Anchor each replacement with their exact face, hairstyle, notable facial hair, and natural skin tone across their listed exposed skin areas while keeping the poses and outfits from @image1 (or ${wardrobeHint} if cross-gender). ${frozenSummary}`;
     }
 
     const f1 = targetFaces[0];
-    return `CHARACTER REPLACEMENT (SINGLE USER-SELECTED FACE): Replace ONLY "${f1.label}" (${f1.position}, original clothing: ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) in @image1 with @image2 (describe visually—NEVER emit raw ID "${f1.faceId}"; this target ALWAYS overrides any person mentioned in baseAnnotation.fixedElements). Keep @image1's pose and gesture; for same-gender targets KEEP @image1's original outfit cleanly, and for cross-gender targets use a clean unbranded casual top matching the scene palette (NEVER copy raw selfie shirts/text/jerseys). ${frozenSummary}`;
+    return `CHARACTER REPLACEMENT (SINGLE TARGET): Replace ${f1.label} (${f1.position}, wearing ${f1.clothing}, pose: ${f1.poseAndExpression}, exposed skin: ${f1.visibleSkinAreas.join(", ")}) with the person from @image2, anchored with their exact face, hairstyle, notable facial hair, and natural skin tone across their listed exposed skin areas while keeping the pose and outfit from @image1 (or ${wardrobeHint} if cross-gender). ${frozenSummary}`;
   }
 
   return !hasSecondSelfie
-    ? "CHARACTER REPLACEMENT (SINGLE SLOT): Replace ONLY the single resolved target slot in @image1 with @image2. EVERY other character in @image1—including any unselected replaceableSlots—MUST remain 100% unchanged in face, hair, skin tone, and clothing."
-    : "CHARACTER REPLACEMENT (COUPLES DUO): Replace the two foreground leads in @image1 with @image2 and @image3 while preserving any remaining companions and background landmarks 100% unchanged.";
+    ? `CHARACTER REPLACEMENT (SINGLE SLOT): Replace ONLY the resolved target subject from @image1 with the person from @image2 while keeping all other subjects, poses, outfits, and ${cameraHint} from @image1 intact.`
+    : `CHARACTER REPLACEMENT (COUPLES DUO): Replace the two primary leads from @image1 with the people from @image2 and @image3 while keeping any remaining subjects and ${cameraHint} from @image1 intact.`;
+}
+
+const LAZY_SHORTHAND_PATTERN =
+  /same as (shot|prompt)\s*1|keep all above|as described above|from shot\s*1/i;
+
+function isIndependentShotPromptValid(params: {
+  candidate: string | undefined;
+  shot1: string;
+  templateHasR2Master: boolean;
+  resolvedSlot: ResolvedCharacterSlot;
+}): boolean {
+  const text = params.candidate?.trim();
+  if (!text) {
+    return false;
+  }
+  if (text.length < Math.floor(params.shot1.length * 0.65)) {
+    return false;
+  }
+  if (LAZY_SHORTHAND_PATTERN.test(text)) {
+    return false;
+  }
+
+  const lower = text.toLowerCase();
+  const hasRef1 = lower.includes("@image1") || lower.includes("first image");
+  const hasRef2 = lower.includes("@image2") || lower.includes("second image");
+  const hasRef3 = lower.includes("@image3") || lower.includes("third image");
+  if (params.templateHasR2Master) {
+    if (!hasRef1 || !hasRef2) {
+      return false;
+    }
+    if (params.resolvedSlot === "duo_both" && !hasRef3) {
+      return false;
+    }
+  } else {
+    if (!hasRef1) {
+      return false;
+    }
+    if (params.resolvedSlot === "duo_both" && !hasRef2) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
+function buildIndependentEditionFallback(
+  shot1: string,
+  edition: "golden_sunset" | "night_time"
+): string {
+  if (edition === "golden_sunset") {
+    return `${shot1} Theme override: golden sunset theme — shift the sky and entire scene to a warm golden-orange sunset, bathing the background and everyone in rich golden sunset light with soft amber rim highlights and consistent warm sunset color across everyone.`;
+  }
+  return `${shot1} Theme override: night time shot — set the entire scene at night under a dark night sky with glowing ambient background, architectural, vehicle, and city lights, and consistent natural night-time lighting and color across everyone.`;
+}
+
+function buildFallbackVideoPrompts(params: {
+  outputType: Exclude<OutputType, "selfie_pack">;
+  resolvedSlot: ResolvedCharacterSlot;
+  templateHasDestinationR2: boolean;
+}): string[] {
+  const { outputType, resolvedSlot, templateHasDestinationR2 } = params;
+  const isDuo = resolvedSlot === "duo_both";
+
+  const worldAIdRef = isDuo ? "Image 2 and Image 3" : "Image 2";
+  const worldBIdRef = templateHasDestinationR2
+    ? isDuo
+      ? "Image 3 and Image 4"
+      : "Image 3"
+    : worldAIdRef;
+
+  const buildIdentityBullet = (refLabel: string) =>
+    isDuo
+      ? `- ${refLabel} are the ground-truth facial identity references for the two main protagonists in Image 1: strictly preserve each person's exact facial structure, eyes, nose, skin tone, and hairstyle from ${refLabel} across every single shot with zero face morphing. Completely ignore and discard the backgrounds of ${refLabel}.`
+      : `- ${refLabel} is the ground-truth facial identity reference for the main protagonist in Image 1: strictly preserve their exact facial structure, eyes, nose, skin tone, and hairstyle from ${refLabel} across every single shot with zero face morphing. Completely ignore and discard the background of ${refLabel}.`;
+
+  const image1OpeningBullet = `- Image 1 provides the opening scene setting, ${isDuo ? "both protagonists' outfits" : "the protagonist's outfit"} (carried consistently across all shots, keeping any logos or text intact), and the outgoing friends standing in the group: keep all outgoing friends' exact faces, hairstyles, and clothes unchanged, and note that the opening setting and outgoing friends appear in Shot 1 ONLY and never reappear in Shot 2 or Shot 3.`;
+  const image2DestBullet = `- Image 2 provides the destination world setting, lighting, and welcoming friends, appearing ONLY after the smooth fade transition (Shots 2-3): render them as completely photorealistic real-life humans matching Shot 1's live-action camera realism, with open, empty hands raised in relaxed welcoming gestures and zero floating text, watermarks, or logos.`;
+
+  if (outputType === "video_5s") {
+    return [
+      [
+        "5 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+        "",
+        "REFERENCES:",
+        buildIdentityBullet(worldAIdRef),
+        image1OpeningBullet,
+        "",
+        `Shot 1 (0-3s): Starting directly from the exact framing of Image 1. ${isDuo ? "The two protagonists" : "The protagonist"} (matching the exact ${isDuo ? "faces" : "face"} of ${worldAIdRef} and ${isDuo ? "outfits" : "outfit"} of Image 1) ${isDuo ? "lower any selfie arm, share warm smiles and brief goodbye waves with the remaining friends from Image 1, and walk forward past the camera" : "lowers any selfie arm, shares warm smiles and brief goodbye waves with the remaining friends from Image 1, and walks forward past the camera"} while the friends stay behind smiling and waving goodbye.`,
+        "",
+        "Shot 2 (3-5s): Smooth cinematic pan and tilt upward past the waving friends into the open sky as a helicopter glides across overhead.",
+        "",
+        "Audio: Warm nostalgic sunset ambience, gentle footsteps, and a soft uplifting acoustic swell.",
+      ].join("\n"),
+    ];
+  }
+
+  if (outputType === "video_10s") {
+    if (templateHasDestinationR2) {
+      return [
+        [
+          "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+          "",
+          "REFERENCES:",
+          buildIdentityBullet(worldBIdRef),
+          image1OpeningBullet,
+          image2DestBullet,
+          "",
+          `Shot 1 (0-3.5s): Starting directly from the exact framing of Image 1. ${isDuo ? "The two protagonists" : "The protagonist"} (matching the exact ${isDuo ? "faces" : "face"} of ${worldBIdRef} and ${isDuo ? "outfits" : "outfit"} of Image 1) ${isDuo ? "lower any selfie arm, exchange warm smiles and brief, genuine goodbye waves with the outgoing friends from Image 1, and turn to step away from the group" : "lowers any selfie arm, exchanges warm smiles and brief, genuine goodbye waves with the outgoing friends from Image 1, and turns to step away from the group"} as the scene ends with a smooth cross-fade transition out of the opening setting. All faces stay sharp, natural, and consistent.`,
+          "",
+          `Shot 2 (3.5-6.5s): Smooth fade transition into a brand new scene: the destination world of Image 2. The opening setting and all outgoing friends from Image 1 are completely gone and do not appear anywhere in this shot or the next. Smooth medium tracking shot as ${isDuo ? "the two protagonists walk confidently forward into the setting and natural lighting of Image 2 (faces matching " + worldBIdRef + " identically, outfits matching Image 1 identically)" : "the protagonist walks confidently forward into the setting and natural lighting of Image 2 (face matching " + worldBIdRef + " identically, outfit matching Image 1 identically)"}, looking ahead toward their new chapter.`,
+          "",
+          `Shot 3 (6.5-10s): Continuing seamlessly inside the destination world of Image 2 with zero characters from Image 1. Smooth medium front shot of ${isDuo ? "the two protagonists" : "the protagonist"} (${isDuo ? "faces matching " + worldBIdRef + " identically and outfits matching Image 1 identically" : "face matching " + worldBIdRef + " identically and outfit matching Image 1 identically"}) under the natural light of Image 2. The photorealistic welcoming characters from Image 2 smile warmly with relaxed, open, empty hands, stepping forward to greet and welcome ${isDuo ? "them" : "the protagonist"} with a friendly wave and fist bump into their new world.`,
+          "",
+          "Audio: Warm nostalgic sunset ambience and gentle footsteps transitioning smoothly into upbeat, atmospheric twilight synth pads and coastal breeze.",
+        ].join("\n"),
+      ];
+    }
+    return [
+      [
+        "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+        "",
+        "REFERENCES:",
+        buildIdentityBullet(worldAIdRef),
+        image1OpeningBullet,
+        "",
+        `Shot 1 (0-3.5s): Starting directly from the exact framing of Image 1. ${isDuo ? "The two protagonists" : "The protagonist"} (matching the exact ${isDuo ? "faces" : "face"} of ${worldAIdRef} and ${isDuo ? "outfits" : "outfit"} of Image 1) exchange warm smiles and brief, genuine goodbye waves with the remaining friends from Image 1 and turn to step away as the scene closes with a smooth fade transition.`,
+        "",
+        `Shot 2 (3.5-7s): Smooth fade transition to a clean medium tracking shot as ${isDuo ? "the two protagonists walk confidently forward alone toward the horizon" : "the protagonist walks confidently forward alone toward the horizon"}; none of the outgoing friends from Image 1 appear in this shot or the next.`,
+        "",
+        "Shot 3 (7-10s): Smooth cinematic camera tilt upward into the open sky and wide horizon as a helicopter glides across overhead.",
+        "",
+        "Audio: Warm nostalgic sunset ambience, gentle footsteps, and an atmospheric cinematic swell.",
+      ].join("\n"),
+    ];
+  }
+
+  // video_30s — 3 chained 10-second acts
+  const act1 = [
+    "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+    "",
+    "REFERENCES:",
+    buildIdentityBullet(worldAIdRef),
+    image1OpeningBullet,
+    "",
+    `Shot 1 (0-4s): Starting directly from the exact framing of Image 1, ${isDuo ? "the two protagonists" : "the protagonist"} (matching ${worldAIdRef}) share one final nostalgic hangout moment with the friends from Image 1—warm smiles, brief goodbye waves, quick fist bumps, and shoulder pats—before turning to step away as the scene ends with a smooth cross-fade transition out of the group.`,
+    "",
+    `Shot 2 (4-7s): Smooth fade transition to a clean medium tracking shot as ${isDuo ? "the two protagonists walk confidently forward alone toward the horizon" : "the protagonist walks confidently forward alone toward the horizon"}; none of the outgoing friends from Image 1 appear in this shot or the next.`,
+    "",
+    "Shot 3 (7-10s): Smooth cinematic tilt upward into the open sky as a helicopter glides past, ending on a clean open-sky frame.",
+    "",
+    "Audio: Warm nostalgic sunset ambience, lighthearted farewell laughter, and gentle footsteps.",
+  ].join("\n");
+
+  if (templateHasDestinationR2) {
+    const act2 = [
+      "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+      "",
+      "REFERENCES:",
+      buildIdentityBullet(worldBIdRef),
+      "- Image 1 provides the opening open-sky transition frame continuing directly from Act 1.",
+      image2DestBullet,
+      "",
+      "Shot 1 (0-3.5s): Starting seamlessly from the open-sky frame of Image 1, the camera tilts smoothly downward to reveal the vibrant destination world of Image 2.",
+      "",
+      `Shot 2 (3.5-6.5s): Smooth medium tracking shot as ${isDuo ? "the two protagonists" : "the protagonist"} (matching the exact ${isDuo ? "faces" : "face"} of ${worldBIdRef}) walk confidently forward into the setting of Image 2 under its signature lighting.`,
+      "",
+      `Shot 3 (6.5-10s): The photorealistic welcoming characters from Image 2 spot ${isDuo ? "the arriving couple" : "the arriving protagonist"}, stepping forward warmly with relaxed, open, empty hands, friendly waves, and fist bumps into their new world.`,
+      "",
+      "Audio: Soft rushing breeze transitioning smoothly into upbeat, atmospheric twilight synth pads and warm greeting energy.",
+    ].join("\n");
+    const act3 = [
+      "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+      "",
+      "REFERENCES:",
+      buildIdentityBullet(worldBIdRef),
+      "- Image 1 provides the opening welcome frame continuing directly from Act 2 inside the destination world.",
+      image2DestBullet,
+      "",
+      `Shot 1 (0-4s): Continuing seamlessly from Image 1 inside Image 2, ${isDuo ? "the two protagonists" : "the protagonist"} (matching ${worldBIdRef}) and the photorealistic destination characters celebrate together with genuine laughter and camaraderie.`,
+      "",
+      "Shot 2 (4-7s): Medium group shot capturing relaxed smiles, high-fives, and natural friendship energy under Image 2's lighting.",
+      "",
+      "Shot 3 (7-10s): Slow cinematic pullback and crane-up revealing the wider destination skyline and horizon of Image 2 as the new chapter begins.",
+      "",
+      "Audio: Upbeat atmospheric twilight synth pads, warm celebratory laughter, and gentle coastal breeze.",
+    ].join("\n");
+    return [act1, act2, act3];
+  }
+
+  const act2Fallback = [
+    "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+    "",
+    "REFERENCES:",
+    buildIdentityBullet(worldAIdRef),
+    "- Image 1 provides the opening transition frame continuing directly from Act 1.",
+    "",
+    `Shot 1 (0-5s): Starting seamlessly from the open-sky frame of Image 1, the camera tilts smoothly downward to reveal a golden-hour overlook as ${isDuo ? "the two protagonists" : "the protagonist"} (matching ${worldAIdRef}) walk forward in high spirits.`,
+    "",
+    `Shot 2 (5-10s): Warm sunset light washes across the skyline as ${isDuo ? "they share a joyful celebratory laugh together" : "the protagonist pauses with a confident celebratory smile"}.`,
+    "",
+    "Audio: Golden-hour breeze and an uplifting warm synth progression.",
+  ].join("\n");
+  const act3Fallback = [
+    "10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots.",
+    "",
+    "REFERENCES:",
+    buildIdentityBullet(worldAIdRef),
+    "- Image 1 provides the opening twilight frame continuing directly from Act 2.",
+    "",
+    `Shot 1 (0-6s): Continuing seamlessly from Image 1, ${isDuo ? "the two protagonists" : "the protagonist"} (matching ${worldAIdRef}) celebrate the close of the era with relaxed candid energy under glowing twilight skies.`,
+    "",
+    "Shot 2 (6-10s): Slow cinematic crane-out pulling back over the illuminated skyline and palm-lined horizon to close the farewell.",
+    "",
+    "Audio: Warm glowing twilight synth progression and gentle coastal breeze.",
+  ].join("\n");
+  return [act1, act2Fallback, act3Fallback];
+}
+
+/**
+ * Deterministic guardrail preventing `Image 2` / `Image 3` index collisions when a
+ * destination reference image is attached (`Image 1` = hero/prev frame, `Image 2` =
+ * destination world, `Image 3` = primary customer selfie, `Image 4` = second customer
+ * selfie in duo mode).
+ */
+export function enforceVideoReferenceIndices(params: {
+  prompt: string;
+  hasDestination: boolean;
+  isDuo: boolean;
+}): string {
+  const { prompt, hasDestination, isDuo } = params;
+  if (!hasDestination) {
+    return prompt;
+  }
+
+  const missingExpectedIdentityIndex = isDuo
+    ? !/\bImage\s*4\b/i.test(prompt)
+    : !/\bImage\s*3\b/i.test(prompt);
+
+  if (!missingExpectedIdentityIndex) {
+    return prompt.replace(/\bImage\s*2\s*\(destination\)/gi, "Image 2");
+  }
+
+  const lines = prompt.split("\n");
+  const repairedLines = lines.map((line) => {
+    const isIdentityBullet =
+      /ground-truth\s+facial\s+identity|discard\s+the\s+backgrounds?/i.test(line) &&
+      !/^\s*-\s*Image\s*2\s*\(?destination\)?/i.test(line);
+
+    if (isIdentityBullet) {
+      if (isDuo) {
+        return line
+          .replace(/\bImage\s*3\b/gi, "__IMG4__")
+          .replace(/\bImage\s*2\b/gi, "Image 3")
+          .replace(/__IMG4__/g, "Image 4");
+      }
+      return line.replace(/\bImage\s*2\b/gi, "Image 3");
+    }
+
+    const isDestinationBullet =
+      /^\s*-\s*Image\s*2\b/i.test(line) &&
+      /destination|welcoming/i.test(line);
+    if (isDestinationBullet) {
+      return line.replace(/\bImage\s*2\s*\(destination\)/gi, "Image 2");
+    }
+
+    let updated = line.replace(/\bImage\s*2\s*\(destination\)/gi, "Image 2");
+    if (isDuo) {
+      updated = updated.replace(
+        /\bImage\s*2\s+and\s+Image\s*3\b/gi,
+        "Image 3 and Image 4"
+      );
+    } else {
+      updated = updated
+        .replace(
+          /(\b(?:exact\s+)?faces?\s+(?:of|from)\s+)Image\s*2\b/gi,
+          "$1Image 3"
+        )
+        .replace(
+          /(\bmatch(?:es|ing)?\s+(?:the\s+exact\s+faces?\s+of\s+)?)Image\s*2\b/gi,
+          "$1Image 3"
+        )
+        .replace(/(\bprofiles?\s+matching\s+)Image\s*2\b/gi, "$1Image 3")
+        .replace(/(\bbackgrounds?\s+of\s+)Image\s*2\b/gi, "$1Image 3")
+        .replace(
+          /(\bfrom\s+)Image\s*2(\s+across\s+every\s+single\s+shot\b)/gi,
+          "$1Image 3$2"
+        );
+    }
+    return updated;
+  });
+
+  const repaired = repairedLines.join("\n");
+  console.warn(
+    `[promptDirector] Repaired missing customer identity reference index (${isDuo ? "Image 3/4" : "Image 3"}) in destination video prompt.`
+  );
+  return repaired;
+}
+
+export function assembleDirectorResult(params: {
+  raw: GeminiDirectorOutput;
+  outputType: OutputType;
+  fallbackMotionPrompt: string;
+  templateHasR2Master: boolean;
+  templateHasDestinationR2?: boolean;
+}): PromptDirectorResult {
+  const {
+    raw,
+    outputType,
+    fallbackMotionPrompt,
+    templateHasR2Master,
+    templateHasDestinationR2 = false,
+  } = params;
+
+  if (!raw.validUpload) {
+    return PromptDirectorResultSchema.parse({
+      validUpload: false,
+      rejectionReason:
+        raw.rejectionReason ||
+        "Uploaded photo could not be verified. Please upload a clear front-facing portrait.",
+      resolvedSlot: raw.resolvedSlot,
+      selfie1FaceBox: raw.selfie1FaceBox ?? null,
+      selfie2FaceBox: raw.selfie2FaceBox ?? null,
+      baseEditPrompt: raw.baseEditPrompt || "invalid upload placeholder",
+      sunglassesTargetClause: null,
+      fluxPrompts: ["invalid upload placeholder"],
+      klingPrompt: null,
+    });
+  }
+
+  const shot1 = (raw.fluxPrompts?.[0]?.trim() || raw.baseEditPrompt).trim();
+  const sunglassesTargetClause = raw.sunglassesTargetClause?.trim() || null;
+
+  if (outputType === "selfie_pack") {
+    const rawShot2 = raw.fluxPrompts?.[1];
+    const rawShot3 = raw.fluxPrompts?.[2];
+
+    const shot2 = isIndependentShotPromptValid({
+      candidate: rawShot2,
+      shot1,
+      templateHasR2Master,
+      resolvedSlot: raw.resolvedSlot,
+    })
+      ? rawShot2!.trim()
+      : buildIndependentEditionFallback(shot1, "golden_sunset");
+
+    const shot3 = isIndependentShotPromptValid({
+      candidate: rawShot3,
+      shot1,
+      templateHasR2Master,
+      resolvedSlot: raw.resolvedSlot,
+    })
+      ? rawShot3!.trim()
+      : buildIndependentEditionFallback(shot1, "night_time");
+
+    return PromptDirectorResultSchema.parse({
+      validUpload: true,
+      rejectionReason: null,
+      resolvedSlot: raw.resolvedSlot,
+      selfie1FaceBox: raw.selfie1FaceBox ?? null,
+      selfie2FaceBox: raw.selfie2FaceBox ?? null,
+      baseEditPrompt: shot1,
+      sunglassesTargetClause,
+      fluxPrompts: [shot1, shot2, shot3],
+      klingPrompt: null,
+    });
+  }
+
+  const fallbackVideoPrompts = buildFallbackVideoPrompts({
+    outputType,
+    resolvedSlot: raw.resolvedSlot,
+    templateHasDestinationR2:
+      outputType === "video_5s" ? false : templateHasDestinationR2,
+  });
+
+  const rawVideoList = (raw.klingPrompts ?? [])
+    .map((p) => p.trim())
+    .filter((p) => p.length > 0 && !LAZY_SHORTHAND_PATTERN.test(p));
+
+  const isDuoVideo = raw.resolvedSlot === "duo_both";
+  let resolvedKlingPrompts: string[];
+  if (outputType === "video_30s") {
+    const act1 =
+      rawVideoList[0] || raw.klingPrompt?.trim() || fallbackVideoPrompts[0];
+    const act2 = enforceVideoReferenceIndices({
+      prompt: rawVideoList[1] || fallbackVideoPrompts[1],
+      hasDestination: templateHasDestinationR2,
+      isDuo: isDuoVideo,
+    });
+    const act3 = enforceVideoReferenceIndices({
+      prompt: rawVideoList[2] || fallbackVideoPrompts[2],
+      hasDestination: templateHasDestinationR2,
+      isDuo: isDuoVideo,
+    });
+    resolvedKlingPrompts = [act1, act2, act3];
+  } else {
+    const singlePrompt = enforceVideoReferenceIndices({
+      prompt:
+        rawVideoList[0] ||
+        raw.klingPrompt?.trim() ||
+        fallbackVideoPrompts[0] ||
+        fallbackMotionPrompt,
+      hasDestination: outputType === "video_10s" && templateHasDestinationR2,
+      isDuo: isDuoVideo,
+    });
+    resolvedKlingPrompts = [singlePrompt];
+  }
+
+  return PromptDirectorResultSchema.parse({
+    validUpload: true,
+    rejectionReason: null,
+    resolvedSlot: raw.resolvedSlot,
+    selfie1FaceBox: raw.selfie1FaceBox ?? null,
+    selfie2FaceBox: raw.selfie2FaceBox ?? null,
+    baseEditPrompt: shot1,
+    sunglassesTargetClause,
+    fluxPrompts: [shot1],
+    klingPrompt: resolvedKlingPrompts[0],
+    klingPrompts: resolvedKlingPrompts,
+  });
 }
 
 function resolveMockSlot(
@@ -190,10 +684,13 @@ function buildMockDirectorResult(
     input.placementAction ??
     (input.baseAnnotation?.mode === "group_insert" ? "add" : "replace");
   const isGroupInsert = effectivePlacement === "add";
-  const isPhotoreal = input.baseAnnotation?.style === "photorealistic";
-  const mediumLabel = isPhotoreal
-    ? "photorealistic live-action photograph"
-    : "stylized game-art illustration";
+  const isPhotorealistic =
+    !input.baseAnnotation || input.baseAnnotation.style === "photorealistic";
+  const baseScene =
+    input.baseAnnotation?.sceneSummary || input.template.imagePrompt;
+  const lensFeel =
+    input.baseAnnotation?.cameraGeometry?.lensFeel ||
+    "natural handheld camera perspective";
 
   const detectedFaces = input.baseAnnotation?.detectedFaces ?? [];
   const baseCharacterCount =
@@ -206,84 +703,147 @@ function buildMockDirectorResult(
     effectivePlacement,
     input.hasSecondSelfie
   );
+  const enrichedFrozen = frozenFaces.map(enrichFaceWithScale);
+  const enrichedTargets = targetFaces.map(enrichFaceWithScale);
 
-  const frozenClause =
-    frozenFaces.length > 0
-      ? ` Keep ${frozenFaces.map((f) => `${f.label} (${f.position})`).join(", ")} 100% unchanged.`
+  const addedCount = resolvedSlot === "duo_both" ? 2 : 1;
+  const totalCount = isGroupInsert
+    ? baseCharacterCount + addedCount
+    : Math.max(1, baseCharacterCount);
+  const totalWord = countToWords(totalCount);
+  const personWord = totalCount === 1 ? "friend" : "friends";
+  const isSelfieScene =
+    lensFeel.toLowerCase().includes("selfie") ||
+    baseScene.toLowerCase().includes("selfie");
+  const cameraPhrase = isPhotorealistic
+    ? isSelfieScene
+      ? "Photorealistic wide-angle smartphone selfie"
+      : "Photorealistic 35mm candid photo"
+    : "Stylized game-art illustration matching the exact brushwork and palette of @image1";
+
+  const frozenCastDescriptions = enrichedFrozen
+    .map((f) => `${f.label} in ${f.clothing}`)
+    .join("; ");
+
+  const includeFrozenSentence =
+    enrichedFrozen.length > 0
+      ? ` Include all ${countToWords(enrichedFrozen.length)} ${enrichedFrozen.length === 1 ? "person" : "people"} from @image1 with their exact faces, hairstyles and outfits: ${frozenCastDescriptions}.`
       : "";
 
-  const subjectDirective =
-    resolvedSlot === "duo_both"
-      ? hasMaster
-        ? isGroupInsert
-          ? `Using @image1 as the base ${mediumLabel}, keep its exact framing, background, and all ${baseCharacterCount} original character(s) 100% untouched in their original positions. Add two new people into the open spaces on both sides of @image1—@image2 on the LEFT side and @image3 on the RIGHT side—using ONLY @image2's and @image3's heads, uncovered eyes, hairstyles, and exact skin tones across face, neck, forearms, and hands. The final result is a realistic group photo of all ${baseCharacterCount + 2} distinct people together with zero duplication and zero replacement.`
-          : targetFaces.length >= 2
-            ? `Using @image1 as the base ${mediumLabel}, keep its full scene composition and outfits intact: replace ${targetFaces[0].label} (${targetFaces[0].position}) with @image2 and replace ${targetFaces[1].label} (${targetFaces[1].position}) with @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
-            : `Using @image1 as the base ${mediumLabel}, keep its full scene composition and outfits intact: replace the two target leads in @image1 with the heads, uncovered eyes, facial features, hairstyles, and exact skin tones of @image2 and @image3 across every exposed face, neck, forearm, and hand.${frozenClause}`
-        : "Feature both subjects from @image1 and @image2 side-by-side, preserving exact facial identities and skin tones."
-      : hasMaster
-        ? isGroupInsert
-          ? `Using @image1 as the base ${mediumLabel}, keep its exact framing, background, and all ${baseCharacterCount} original character(s) 100% untouched in their original positions. Add one new person from @image2 into the open space on the side of @image1 using ONLY @image2's head, uncovered eyes, facial features, hairstyle, and exact skin tone across face, neck, forearm, and hand. The final result is a realistic group photo of all ${baseCharacterCount + 1} distinct people together with zero duplication and zero replacement.`
-          : targetFaces.length >= 1
-            ? `Using @image1 as the base ${mediumLabel}, keep its full scene composition and target outfit (${targetFaces[0].clothing}) unchanged: replace ONLY ${targetFaces[0].label} (${targetFaces[0].position}) in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across ${targetFaces[0].visibleSkinAreas.join(", ") || "face, neck, forearms, and hands"}.${frozenClause}`
-            : `Using @image1 as the base ${mediumLabel}, keep its full scene composition, target outfit, and all other companions 100% unchanged: replace ONLY the ${resolvedSlot} character in @image1 with the head, uncovered eyes, facial features, hairstyle, and exact skin tone of @image2 across face, ears, neck, extended forearm, wrist, and raised hand/fingers.`
-        : "Feature the person from @image1 with exact facial identity, hair, and skin tone preserved.";
+  const buildPromptForLighting = (
+    lightingVariant: "native" | "golden_sunset" | "night_time"
+  ) => {
+    const sceneWithLighting =
+      lightingVariant === "golden_sunset"
+        ? `${baseScene}, all bathed in a golden sunset theme with a warm glowing orange-amber sunset sky and rich golden sunset light across the scene`
+        : lightingVariant === "night_time"
+          ? `${baseScene}, captured as a night time shot under a dark night sky with glowing architectural, vehicle, and city lights`
+          : baseScene;
 
-  const baseScene =
-    input.baseAnnotation?.sceneSummary || input.template.imagePrompt;
+    const lightingCohesion =
+      lightingVariant === "golden_sunset"
+        ? "consistent warm golden sunset lighting and color across everyone"
+        : lightingVariant === "night_time"
+          ? "consistent natural night-time lighting and color across everyone"
+          : "consistent lighting and color across everyone";
 
-  if (input.outputType === "selfie_pack") {
-    const variations = hasMaster
+    const closerSentence = isPhotorealistic
+      ? `${cameraPhrase}, ${lightingCohesion}, natural skin texture, everyone fully in frame.`
+      : `${cameraPhrase}, ${lightingCohesion}, cohesive painted texture, everyone fully in frame.`;
+
+    const groupPoseSentence =
+      totalCount > 1
+        ? ` All ${totalWord} are close together, arms around each other's shoulders, laughing and smiling genuinely, peace signs and thumbs up, relaxed candid friendship energy.`
+        : " Standing naturally in the scene with a relaxed, genuine expression and effortless candid energy.";
+
+    if (!hasMaster) {
+      return resolvedSlot === "duo_both"
+        ? `Create a new, natural, jolly group ${isSelfieScene ? "selfie " : ""}photo of two friends. Use the exact background from @image1: ${sceneWithLighting}. Add the person from @image1 with their exact face, skin tone and features, wearing their visible outfit. Add the person from @image2 with their exact face, skin tone and features, wearing their visible outfit.${groupPoseSentence} ${closerSentence}`
+        : `Create a new, natural, jolly ${isSelfieScene ? "selfie " : ""}photo of one person. Use the exact background from @image1: ${sceneWithLighting}. Feature the person from @image1 with their exact face, skin tone and features, wearing their visible outfit.${groupPoseSentence} ${closerSentence}`;
+    }
+
+    if (isGroupInsert) {
+      const opening = isPhotorealistic
+        ? `Create a new, natural, jolly group ${isSelfieScene ? "selfie " : ""}photo of ${totalWord} ${personWord}. Use the exact background from @image1: ${sceneWithLighting}.`
+        : `Create a stylized game-art group scene of ${totalWord} ${personWord}. Use the exact background from @image1: ${sceneWithLighting}.`;
+
+      const addSentence =
+        resolvedSlot === "duo_both"
+          ? ` Add the person from @image2 with their exact face, skin tone and features, wearing their visible outfit. Add the person from @image3 with their exact face, skin tone and features, wearing their visible outfit.`
+          : ` Add the person from @image2 with their exact face, skin tone and features, wearing their visible outfit.`;
+
+      return `${opening}${includeFrozenSentence}${addSentence}${groupPoseSentence} ${closerSentence}`;
+    }
+
+    if (resolvedSlot === "duo_both") {
+      const opening = isPhotorealistic
+        ? `Create a new, natural, jolly ${totalCount > 1 ? "group " : ""}${isSelfieScene ? "selfie " : ""}photo of ${totalWord} ${totalCount === 1 ? "person" : "friends"}. Use the exact background from @image1: ${sceneWithLighting}.`
+        : `Create a stylized game-art scene of ${totalWord} ${totalCount === 1 ? "person" : "people"}. Use the exact background from @image1: ${sceneWithLighting}.`;
+
+      const replaceSentence =
+        enrichedTargets.length >= 2
+          ? ` Replace ${enrichedTargets[0].label} (${enrichedTargets[0].position}, wearing ${enrichedTargets[0].clothing}) from @image1 with the person from @image2 with their exact face and natural skin tone across ${enrichedTargets[0].visibleSkinAreas.join(", ") || "face and neck"}, keeping the original outfit. Replace ${enrichedTargets[1].label} (${enrichedTargets[1].position}, wearing ${enrichedTargets[1].clothing}) from @image1 with the person from @image3 with their exact face and natural skin tone across ${enrichedTargets[1].visibleSkinAreas.join(", ") || "face and neck"}, keeping the original outfit.`
+          : ` Replace the two primary subjects from @image1 with the person from @image2 and the person from @image3, preserving their exact faces, hairstyles, and natural skin tones while keeping the original poses and outfits.`;
+
+      return `${opening}${includeFrozenSentence}${replaceSentence}${groupPoseSentence} ${closerSentence}`;
+    }
+
+    const opening = isPhotorealistic
+      ? `Create a new, natural, jolly ${totalCount > 1 ? "group " : ""}${isSelfieScene ? "selfie " : ""}photo of ${totalWord} ${totalCount === 1 ? "person" : "friends"}. Use the exact background from @image1: ${sceneWithLighting}.`
+      : `Create a stylized game-art scene of ${totalWord} ${totalCount === 1 ? "person" : "people"}. Use the exact background from @image1: ${sceneWithLighting}.`;
+
+    const replaceSentence =
+      enrichedTargets.length >= 1
+        ? ` Replace ${enrichedTargets[0].label} (${enrichedTargets[0].position}, wearing ${enrichedTargets[0].clothing}) from @image1 with the person from @image2 with their exact face, hairstyle, and natural skin tone across ${enrichedTargets[0].visibleSkinAreas.join(", ") || "face and neck"}, keeping the original pose and outfit.`
+        : ` Replace the ${resolvedSlot} subject from @image1 with the person from @image2 with their exact face, hairstyle, and natural skin tone, keeping the original pose and outfit.`;
+
+    return `${opening}${includeFrozenSentence}${replaceSentence}${groupPoseSentence} ${closerSentence}`;
+  };
+
+  const baseEditPrompt = buildPromptForLighting("native");
+  const mockFluxPrompts =
+    input.outputType === "selfie_pack"
       ? [
-          "Crisp natural daylight matching @image1, sunglasses removed so real eyes and a warm confident smile are crystal-clear, all companions and background landmarks preserved untouched.",
-          "Warm California golden-hour sunset lighting with amber rim glow across the unchanged full group and background, sunglasses removed, joyful celebratory grin.",
-          "Bright afternoon coastal light across the unchanged full group, wearing sleek lightly-tinted translucent aviator glasses with real eyes clearly visible through the lenses and a cool confident smirk.",
-          "Vibrant coastal magic-hour twilight lighting with warm glowing estate and terrace lights behind the unchanged full group under a coral-amber dusk sky, sunglasses removed, relaxed charismatic smile.",
-          "Punchy 35mm analog cinema film color grade with crisp natural skin texture across the unchanged full group and grounded skyline backdrop, sunglasses removed, candid camaraderie expression.",
+          baseEditPrompt,
+          buildPromptForLighting("golden_sunset"),
+          buildPromptForLighting("night_time"),
         ]
-      : [
-          "Hero three-quarter framing, confident farewell expression.",
-          "Dramatic low-angle golden-hour shot looking toward the amber horizon.",
-          "Candid three-quarter angle with warm sunset and coral rim lighting.",
-          "Medium portrait framing with crisp lighting and coastal skyline backdrop.",
-          "Wide environmental shot showcasing the full outfit, skyline, and tribute crew.",
-        ];
+      : [baseEditPrompt];
 
-    return PromptDirectorResultSchema.parse({
+  let klingPrompt: string | null = null;
+  let klingPrompts: string[] | null = null;
+  if (input.outputType !== "selfie_pack") {
+    const generatedActs = buildFallbackVideoPrompts({
+      outputType: input.outputType,
+      resolvedSlot,
+      templateHasDestinationR2:
+        input.outputType === "video_5s" ? false : hasDest,
+    });
+    klingPrompt = generatedActs[0] ?? null;
+    klingPrompts = generatedActs;
+  }
+
+  return assembleDirectorResult({
+    raw: {
       validUpload: true,
       rejectionReason: null,
       resolvedSlot,
-      fluxPrompts: variations.map(
-        (edition) => `${subjectDirective} Scene: ${baseScene}. Edition: ${edition}`
-      ),
-      klingPrompt: null,
-    });
-  }
-
-  const clipSeconds = input.outputType === "video_5s" ? 5 : 10;
-  const heroPrompt = `${subjectDirective} Scene: ${baseScene}. Aspect ratio ${input.targetAspectRatio}, ${mediumLabel} with uncovered eyes and full face-to-hand skin-tone continuity.`;
-
-  const identityRef =
-    resolvedSlot === "duo_both"
-      ? hasDest
-        ? "anchored to @Image3 and @Image4"
-        : "anchored to @Image2 and @Image3"
-      : hasDest
-        ? "anchored to @Image3"
-        : "anchored to @Image2";
-
-  const transitionClause = hasDest
-    ? ` Mid-clip, sweep smoothly into the tropical coral-crimson twilight world of @Image2.`
-    : "";
-
-  const klingPrompt = `0-${clipSeconds}s: Smooth cinematic camera glide across @Image1 featuring the subject ${identityRef}, warm golden-hour rim lighting, subtle celebratory smile, and palm breeze motion.${transitionClause}`;
-
-  return PromptDirectorResultSchema.parse({
-    validUpload: true,
-    rejectionReason: null,
-    resolvedSlot,
-    fluxPrompts: [heroPrompt],
-    klingPrompt,
+      selfie1FaceBox: { ymin: 150, xmin: 300, ymax: 480, xmax: 650 },
+      selfie2FaceBox:
+        resolvedSlot === "duo_both"
+          ? { ymin: 220, xmin: 310, ymax: 540, xmax: 630 }
+          : null,
+      baseEditPrompt,
+      fluxPrompts: mockFluxPrompts,
+      sunglassesTargetClause: null,
+      klingPrompt,
+      klingPrompts,
+    },
+    outputType: input.outputType,
+    fallbackMotionPrompt: input.template.videoMotionPrompt,
+    templateHasR2Master: hasMaster,
+    templateHasDestinationR2:
+      input.outputType === "video_5s" ? false : hasDest,
   });
 }
 
@@ -296,7 +856,7 @@ export interface ErrorWithDirectorTrace extends Error {
   directorTrace?: PromptDirectorDebugTrace;
 }
 
-const DIRECTOR_TEMPERATURE = 0.35;
+const DIRECTOR_TEMPERATURE = 0.3;
 
 export async function directPrompts(
   input: PromptDirectorInput
@@ -310,7 +870,11 @@ export async function directPromptsWithTrace(
 ): Promise<PromptDirectorWithTraceResult> {
   const startMs = Date.now();
   const templateHasR2Master = Boolean(input.baseAnnotation?.r2Url);
-  const templateHasDestinationR2 = Boolean(input.destinationAnnotation?.r2Url);
+  const rawTemplateHasDestinationR2 = Boolean(
+    input.destinationAnnotation?.r2Url
+  );
+  const templateHasDestinationR2 =
+    rawTemplateHasDestinationR2 && input.outputType !== "video_5s";
 
   const effectivePlacement: CharacterPlacementAction =
     input.placementAction ??
@@ -328,13 +892,17 @@ export async function directPromptsWithTrace(
     input.hasSecondSelfie
   );
 
+  const enrichedDetectedFaces = detectedFaces.map(enrichFaceWithScale);
+  const enrichedTargetFaces = targetFaces.map(enrichFaceWithScale);
+  const enrichedFrozenFaces = frozenFaces.map(enrichFaceWithScale);
+
   const placementDirective = buildPlacementDirective({
     effectivePlacement,
     hasSecondSelfie: input.hasSecondSelfie,
     baseCharacterCount,
-    targetAspectRatio: input.targetAspectRatio,
-    targetFaces,
-    frozenFaces,
+    targetFaces: enrichedTargetFaces,
+    frozenFaces: enrichedFrozenFaces,
+    baseAnnotation: input.baseAnnotation,
   });
 
   const isAddMode = effectivePlacement === "add";
@@ -350,8 +918,8 @@ export async function directPromptsWithTrace(
     baseCharacterCount,
     expectedTotalPeople,
     selectedFaceIds: isAddMode ? [] : (input.selectedFaceIds ?? []),
-    targetFaces,
-    frozenFaces,
+    targetFaces: enrichedTargetFaces,
+    frozenFaces: enrichedFrozenFaces,
     placementDirective,
     requestedSlot: input.requestedSlot,
     hasSecondSelfie: input.hasSecondSelfie,
@@ -359,13 +927,101 @@ export async function directPromptsWithTrace(
     templateHasR2Master,
     templateHasVisualMasterAttached: Boolean(input.templateBaseBuffer),
     templateHasDestinationR2,
+    videoReferenceIndexMap:
+      input.outputType === "selfie_pack"
+        ? null
+        : input.outputType === "video_5s"
+          ? {
+              Image_1:
+                "Step 1 generated hero image (opening setting, protagonist outfit, outgoing friends — Shot 1 ONLY)",
+              Image_2:
+                "Primary customer selfie (ground-truth facial identity reference)",
+              ...(input.hasSecondSelfie
+                ? {
+                    Image_3:
+                      "Second customer selfie (ground-truth facial identity reference)",
+                  }
+                : {}),
+            }
+          : input.outputType === "video_10s"
+            ? templateHasDestinationR2
+              ? {
+                  Image_1:
+                    "Step 1 generated hero image (opening setting & outgoing friends appear in Shot 1 ONLY; outfit carries across all shots)",
+                  Image_2:
+                    "Destination world scene & welcoming characters ONLY (NEVER use Image 2 for customer identity)",
+                  Image_3:
+                    "Primary customer selfie (ground-truth facial identity reference — NOT Image 2)",
+                  ...(input.hasSecondSelfie
+                    ? {
+                        Image_4:
+                          "Second customer selfie (ground-truth facial identity reference — NOT Image 3)",
+                      }
+                    : {}),
+                }
+              : {
+                  Image_1:
+                    "Step 1 generated hero image (opening setting & outgoing friends appear in Shot 1 ONLY; outfit carries across all shots)",
+                  Image_2:
+                    "Primary customer selfie (ground-truth facial identity reference)",
+                  ...(input.hasSecondSelfie
+                    ? {
+                        Image_3:
+                          "Second customer selfie (ground-truth facial identity reference)",
+                      }
+                    : {}),
+                }
+            : {
+                act1: {
+                  Image_1:
+                    "Step 1 generated hero image (opening setting & outgoing friends appear in Shot 1 ONLY)",
+                  Image_2:
+                    "Primary customer selfie (ground-truth facial identity reference)",
+                  ...(input.hasSecondSelfie
+                    ? {
+                        Image_3:
+                          "Second customer selfie (ground-truth facial identity reference)",
+                      }
+                    : {}),
+                },
+                act2AndAct3: templateHasDestinationR2
+                  ? {
+                      Image_1: "Previous act end frame",
+                      Image_2:
+                        "Destination world scene & welcoming characters ONLY (NEVER use Image 2 for customer identity)",
+                      Image_3:
+                        "Primary customer selfie (ground-truth facial identity reference — NOT Image 2)",
+                      ...(input.hasSecondSelfie
+                        ? {
+                            Image_4:
+                              "Second customer selfie (ground-truth facial identity reference — NOT Image 3)",
+                          }
+                        : {}),
+                    }
+                  : {
+                      Image_1: "Previous act end frame",
+                      Image_2:
+                        "Primary customer selfie (ground-truth facial identity reference)",
+                      ...(input.hasSecondSelfie
+                        ? {
+                            Image_3:
+                              "Second customer selfie (ground-truth facial identity reference)",
+                          }
+                        : {}),
+                    },
+              },
     baseAnnotation: input.baseAnnotation
       ? isAddMode
         ? {
             mode: "character_addition",
             style: input.baseAnnotation.style,
             lightingAndPalette: input.baseAnnotation.lightingAndPalette,
-            existingCast: input.baseAnnotation.detectedFaces ?? [],
+            cameraGeometry: input.baseAnnotation.cameraGeometry ?? null,
+            insertionZones: input.baseAnnotation.insertionZones ?? [],
+            canFitCoupleAddition:
+              input.baseAnnotation.canFitCoupleAddition ?? null,
+            wardrobeStyle: input.baseAnnotation.wardrobeStyle ?? null,
+            existingCast: enrichedDetectedFaces,
             fixedElements: input.baseAnnotation.fixedElements,
             sceneSummary: input.baseAnnotation.sceneSummary,
           }
@@ -373,8 +1029,13 @@ export async function directPromptsWithTrace(
             mode: input.baseAnnotation.mode,
             style: input.baseAnnotation.style,
             lightingAndPalette: input.baseAnnotation.lightingAndPalette,
+            cameraGeometry: input.baseAnnotation.cameraGeometry ?? null,
+            insertionZones: input.baseAnnotation.insertionZones ?? [],
+            canFitCoupleAddition:
+              input.baseAnnotation.canFitCoupleAddition ?? null,
+            wardrobeStyle: input.baseAnnotation.wardrobeStyle ?? null,
             replaceableSlots: input.baseAnnotation.replaceableSlots,
-            detectedFaces: input.baseAnnotation.detectedFaces ?? [],
+            detectedFaces: enrichedDetectedFaces,
             fixedElements: input.baseAnnotation.fixedElements,
             sceneSummary: input.baseAnnotation.sceneSummary,
           }
@@ -382,15 +1043,16 @@ export async function directPromptsWithTrace(
           fallbackSceneDescription: input.template.imagePrompt,
           fallbackMotionDescription: input.template.videoMotionPrompt,
         },
-    destinationAnnotation: input.destinationAnnotation
-      ? {
-          mode: input.destinationAnnotation.mode,
-          style: input.destinationAnnotation.style,
-          lightingAndPalette: input.destinationAnnotation.lightingAndPalette,
-          fixedElements: input.destinationAnnotation.fixedElements,
-          sceneSummary: input.destinationAnnotation.sceneSummary,
-        }
-      : null,
+    destinationAnnotation:
+      templateHasDestinationR2 && input.destinationAnnotation
+        ? {
+            mode: input.destinationAnnotation.mode,
+            style: input.destinationAnnotation.style,
+            lightingAndPalette: input.destinationAnnotation.lightingAndPalette,
+            fixedElements: input.destinationAnnotation.fixedElements,
+            sceneSummary: input.destinationAnnotation.sceneSummary,
+          }
+        : null,
   };
 
   const attachedImages: Array<{ role: string; mimeType: string; bytes: number }> =
@@ -446,7 +1108,9 @@ export async function directPromptsWithTrace(
   }
 
   if (!input.selfie1Buffer) {
-    throw new Error("Selfie 1 buffer is required for live Prompt Director inspection.");
+    throw new Error(
+      "Selfie 1 buffer is required for live Prompt Director inspection."
+    );
   }
 
   const ai = new GoogleGenAI({ apiKey: workerConfig.geminiApiKey });
@@ -458,7 +1122,7 @@ export async function directPromptsWithTrace(
 
   if (input.templateBaseBuffer && templateHasR2Master) {
     parts.push({
-      text: "ATTACHED IMAGE A — TEMPLATE MASTER SCENE (@image1 in FLUX.2): Inspect its true visual medium (photorealistic live-action photography vs. 2D cel-shaded illustration), exact character positions, outfits, sunglasses, exposed forearms/hands, companions, and background landmarks.",
+      text: "ATTACHED IMAGE A — TEMPLATE MASTER SCENE (@image1): Carefully inventory its concrete visible background details (spatial placement like left/right, architecture, stairs, pool, vehicles, road/guardrail, palm trees, generic hillside sign, skyline, sky details, and native lighting), camera/lens feel, visual medium, and every original person's face, eyewear, hairstyle, distinctive traits, outfit, and camera-holder role.",
     });
     parts.push({
       inlineData: {
@@ -469,9 +1133,7 @@ export async function directPromptsWithTrace(
   }
 
   parts.push({
-    text: isAddMode
-      ? `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, hair/facial hair, and whether they wear sunglasses. Ignore their shirt/printed text/background completely.`
-      : `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, distinctive facial hair (mustache/goatee/beard), hairstyle/hairline, and whether they wear sunglasses. Ignore their raw selfie shirt/jersey/printed text and indoor background completely.`,
+    text: `ATTACHED IMAGE B — PRIMARY CUSTOMER SELFIE (${templateHasR2Master ? "@image2" : "@image1"}): Validate face visibility and return normalized 0..1000 selfie1FaceBox. Visually observe their gender presentation, skin tone, macro hairstyle/facial hair (if present), and exact visible headwear/clothing (including patterns, lettering, or jersey details) so you can anchor them cleanly in a dedicated sentence without fine facial-geometry prose.`,
   });
   parts.push({
     inlineData: {
@@ -482,9 +1144,7 @@ export async function directPromptsWithTrace(
 
   if (input.selfie2Buffer) {
     parts.push({
-      text: isAddMode
-        ? `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, and hair/facial hair. Ignore their shirt/printed text/background completely.`
-        : `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"} in FLUX.2): Validate face visibility, note exact skin tone/complexion, eye shape, distinctive facial hair, hairstyle/hairline, and whether they wear sunglasses. Ignore their raw selfie shirt/jersey/printed text and indoor background completely.`,
+      text: `ATTACHED IMAGE C — SECOND CUSTOMER SELFIE (${templateHasR2Master ? "@image3" : "@image2"}): Validate face visibility and return normalized 0..1000 selfie2FaceBox. Visually observe their gender presentation, skin tone, macro hairstyle/facial hair (if present), and exact visible headwear/clothing (including patterns, lettering, or jersey details) so you can anchor them cleanly in a dedicated sentence without fine facial-geometry prose.`,
     });
     parts.push({
       inlineData: {
@@ -494,10 +1154,23 @@ export async function directPromptsWithTrace(
     });
   }
 
+  const videoInstruction =
+    input.outputType === "selfie_pack"
+      ? "klingPrompt = null and klingPrompts = null"
+      : input.outputType === "video_5s"
+        ? `klingPrompt (and klingPrompts = [klingPrompt]): 1 structured 5-second MiniMax H3 Max video prompt using plain "Image 1", "Image 2" (and "Image 3" if duo_both) with NO "@" prefix — header ("5 seconds, cinematic realistic live-action video..."), REFERENCES: block (Image 2 [and Image 3] ground-truth facial identity reference discarding their background; Image 1 opening setting, outfit, and outgoing friends), Shot 1 (0-3s) farewell smiles/waves and walking past camera, Shot 2 (3-5s) smooth pan/tilt up to sky + helicopter/sky element, and Audio: line (NO destination image in video_5s)`
+        : input.outputType === "video_10s"
+          ? templateHasDestinationR2
+            ? `klingPrompt (and klingPrompts = [klingPrompt]): 1 structured 10-second MiniMax H3 Max Era Transition video prompt using plain "Image 1", "Image 2", "Image 3" (and "Image 4" if duo_both) with NO "@" prefix. CRITICAL INDEXING: Image 1 = Step 1 hero image; Image 2 = destination world scene ONLY; Image 3 = primary customer selfie (NEVER use Image 2 for the customer face); Image 4 = second customer selfie if duo_both. Structure: header ("10 seconds, cinematic realistic live-action video with smooth camera motion and unified photorealistic film grain across all shots."), REFERENCES: block (Image 3 [and Image 4] ground-truth facial identity reference strictly preserving facial structure/eyes/nose/skin tone/hairstyle with zero face morphing and discarding its background; Image 1 opening setting, protagonist outfit carried across all shots keeping clothing logos/text intact, and outgoing friends scoped strictly to Shot 1 ONLY who never reappear in Shot 2 or Shot 3; Image 2 destination setting & welcoming friends appearing ONLY after the smooth fade transition rendered as completely photorealistic real-life humans matching Shot 1's live-action realism with open, empty hands and zero floating text/watermarks/logos), Shot 1 (0-3.5s) starting from exact framing of Image 1 with warm goodbye smiles/waves and protagonist turning to leave ending in a smooth cross-fade transition, Shot 2 (3.5-6.5s) smooth fade transition into the brand new destination world of Image 2 with ZERO outgoing friends from Image 1 appearing as protagonist(s) walk confidently forward into Image 2 (never looking back), Shot 3 (6.5-10s) continuing inside Image 2 (zero Image 1 characters) where photorealistic welcoming characters with open, empty hands greet protagonist(s) with warm smiles, friendly waves, and fist bumps, and Audio: line`
+            : `klingPrompt (and klingPrompts = [klingPrompt]): 1 structured 10-second MiniMax H3 Max farewell video prompt using plain "Image 1", "Image 2" (and "Image 3" if duo_both) with NO "@" prefix — header, REFERENCES: block (Image 2 [and Image 3] identity reference discarding background; Image 1 opening setting, outfit, and outgoing friends scoped to Shot 1 ONLY), Shot 1 (0-3.5s) warm farewell smiles/waves and protagonist turning to leave ending in a smooth fade transition, Shot 2 (3.5-7s) smooth fade transition to protagonist(s) walking confidently forward alone (zero outgoing friends reappearing), Shot 3 (7-10s) smooth tilt up to sky + helicopter/sky element, and Audio: line`
+          : templateHasDestinationR2
+            ? `klingPrompts (EXACTLY 3 distinct 10-second acts for 30s Cinematic Farewell, with klingPrompt = klingPrompts[0], each using the full "10 seconds, cinematic realistic live-action video... / REFERENCES: / Shot 1 / Shot 2 / Shot 3 / Audio:" structure with plain "Image 1", "Image 2", "Image 3", "Image 4" and NO "@" prefix): Act 1 (World A only: Image 1=hero with outgoing friends scoped to Shot 1 ONLY, Image 2=selfie1, Image 3=selfie2 if duo) Shot 1 (0-4s) final hangout + goodbye waves + protagonist turning away into smooth fade transition, Shot 2 (4-7s) smooth fade transition to protagonist walking confidently forward alone with ZERO Image 1 friends reappearing, Shot 3 (7-10s) tilt up to open sky + helicopter ending on clean sky frame; Act 2 (Sky->World B: CRITICAL Image 1=Act 1 sky end frame, Image 2=destination ONLY, Image 3=selfie1 NEVER Image 2, Image 4=selfie2 if duo) tilt down into Image 2 as protagonist(s) walk confidently in and photorealistic welcoming characters with open, empty hands greet warmly; Act 3 (World B: same refs, Image 3=selfie1) celebration & camaraderie before slow crane-out over Image 2's skyline`
+            : `klingPrompts (EXACTLY 3 distinct 10-second acts for 30s farewell, with klingPrompt = klingPrompts[0], each using the full "10 seconds... / REFERENCES: / Shot 1 / Shot 2 / Shot 3 / Audio:" structure with plain "Image 1", "Image 2", "Image 3" and NO "@" prefix): Act 1 Shot 1 hangout + goodbye waves (outgoing friends Shot 1 ONLY) -> smooth fade into Shot 2 solo forward walk -> Shot 3 sky tilt/helicopter; Act 2 sky-drop into golden-hour walk-off; Act 3 celebratory twilight finale + crane-out`;
+
   parts.push({
     text: isAddMode
-      ? `Generate the structured PromptDirectorResult JSON in CHARACTER ADDITION MODE (placementAction="add", expectedTotalPeople=${expectedTotalPeople}) keeping each fluxPrompt concise (~110-145 words) in the strict 3-stage Base-First flow for EVERY shot: (1) Start by referencing @image1 as the base image with its exact framing, landmarks, and ALL ${baseCharacterCount} original characters from contextPayload.frozenFaces preserved 100% untouched (in Shot 3, describe frozen glasses strictly as "dark opaque sunglasses", never "aviator"); (2) State clearly that ${input.hasSecondSelfie ? "two new people (@image2 on the LEFT side and @image3 on the RIGHT side)" : "one new person (@image2 on the open LEFT or RIGHT side)"} are being added into the @image1 scene in concrete unbranded West Coast outfits (in Shot 3, put thin gold-wire lightly-tinted translucent sunglasses on the added customer(s) and NEVER write "uncovered eyes"); (3) Conclude with the cohesive group photo of all ${expectedTotalPeople} distinct people and strong lighting/grade for Shots 2/4/5 (NEVER write "midday" in Shots 2/4/5). Also return normalized 0..1000 selfie1FaceBox (and selfie2FaceBox if applicable). CRITICAL: Every shot in fluxPrompts runs as an independent stateless API call—NEVER abbreviate Shots 2-5:\n${JSON.stringify(contextPayload, null, 2)}`
-      : `Generate the structured PromptDirectorResult JSON in CHARACTER REPLACEMENT MODE (placementAction="replace", expectedTotalPeople=${expectedTotalPeople}) keeping each fluxPrompt concise (~110-145 words) and obeying all FLUX.2 editing rules: Base-First @image1 anchor, visual medium fidelity, full 1:1 facial likeness (including facial hair, hairline, and clean removal of conflicting original target tattoos/stubble), full face-to-forearm-to-hand skin-tone synchronization across every exposed limb of the target, visual target descriptions ONLY (NEVER write raw IDs like "face_2" or "face_3"), targetFaces overriding fixedElements, KEEP @image1's original outfit on same-gender targets or clean unbranded casual top on cross-gender targets (NEVER copy raw selfie shirts/jerseys/text), non-target frozenFaces locked 100% unchanged (in Shot 3, call frozen glasses "dark opaque sunglasses"—NEVER "aviator"), thin gold-wire lightly-tinted translucent sunglasses ONLY on replaced customer(s) in Shot 3 (NEVER write "uncovered eyes" in Shot 3), and strong lighting/color-grade transforms in Shots 2/4/5 (NEVER write "midday" in Shots 2/4/5). Also return normalized 0..1000 selfie1FaceBox (and selfie2FaceBox if applicable). CRITICAL: Every single prompt in fluxPrompts (all 5 shots for selfie_pack) runs as an independent stateless API call—explicitly describe EVERY frozen character in contextPayload.frozenFaces in full in EVERY shot and NEVER abbreviate Shots 2-5:\n${JSON.stringify(contextPayload, null, 2)}`,
+      ? `Generate the structured GeminiDirectorOutput JSON in CHARACTER ADDITION MODE (placementAction="add", outputType="${input.outputType}", expectedTotalPeople=${expectedTotalPeople}). ${input.outputType === "selfie_pack" ? "Output EXACTLY 3 complete, independent, unabbreviated multi-sentence prompts in fluxPrompts — (1) Variant 1: Native scene with NO additional instruction on theme or weather, (2) Variant 2: Golden sunset theme, (3) Variant 3: Night time shot — every one referencing from @image1, from @image2, and from @image3 if duo_both with ZERO shorthand and ZERO possessive @image1's — and set baseEditPrompt equal to fluxPrompts[0]." : "Output 1 prompt in fluxPrompts (Variant 1 Native Scene, and baseEditPrompt equal to fluxPrompts[0])."} Follow the natural multi-sentence blueprint (~120-210 words each): (1) lively natural opening with exact headcount in words (e.g. "Create a new, natural, jolly group selfie photo of ${countToWords(expectedTotalPeople)} friends."); (2) "Use the exact background from @image1: ..." listing concrete background landmarks and ONLY the variant's sky/lighting; (3) "Include all ... from @image1 with their exact faces, hairstyles and outfits: ..." listing each original subject concisely; (4) dedicated sentence(s) starting "Add the [woman/man/person] from @image2 with [her/his/their] exact face, ..." (and separate sentence for "from @image3" if duo_both) with skin tone/features or macro hair/facial hair and exact visible headwear/outfit; (5) unified candid group pose sentence ("All ${countToWords(expectedTotalPeople)} are close together, arms around each other's shoulders, laughing and smiling genuinely, peace signs and thumbs up, relaxed candid friendship energy."); (6) concise technical camera, lighting/color cohesion, natural skin texture, and "everyone fully in frame." closer. Also output selfie1FaceBox (and selfie2FaceBox when applicable), and ${videoInstruction}:\n${JSON.stringify(contextPayload, null, 2)}`
+      : `Generate the structured GeminiDirectorOutput JSON in CHARACTER REPLACEMENT MODE (placementAction="replace", outputType="${input.outputType}", expectedTotalPeople=${expectedTotalPeople}). ${input.outputType === "selfie_pack" ? "Output EXACTLY 3 complete, independent, unabbreviated multi-sentence prompts in fluxPrompts — (1) Variant 1: Native scene with NO additional instruction on theme or weather, (2) Variant 2: Golden sunset theme, (3) Variant 3: Night time shot — every one referencing from @image1, from @image2, and from @image3 if duo_both with ZERO shorthand and ZERO possessive @image1's — and set baseEditPrompt equal to fluxPrompts[0]." : "Output 1 prompt in fluxPrompts (Variant 1 Native Scene, and baseEditPrompt equal to fluxPrompts[0])."} Follow the natural multi-sentence blueprint (~120-210 words each): (1) natural opening matching @image1's genre and headcount; (2) "Use the exact background from @image1: ..." with concrete scene inventory and ONLY the variant's sky/lighting; (3) include all non-target subjects from @image1 with their exact faces, hairstyles and outfits (zero raw face IDs); (4) dedicated sentence(s) replacing target(s) with the person from @image2/@image3 anchored by exact face, macro hair, notable facial hair, and natural skin tone across listed visibleSkinAreas while keeping original poses and outfits (or wardrobeStyle if cross-gender); (5) natural integration and cohesion; (6) concise medium, lighting/color cohesion, texture, and "everyone fully in frame." closer. Also output selfie1FaceBox (and selfie2FaceBox when applicable), and ${videoInstruction}:\n${JSON.stringify(contextPayload, null, 2)}`,
   });
 
   let rawResponseText: string | null = null;
@@ -515,7 +1188,7 @@ export async function directPromptsWithTrace(
       config: {
         systemInstruction: DIRECTOR_SYSTEM_PROMPT,
         responseMimeType: "application/json",
-        responseJsonSchema: z.toJSONSchema(PromptDirectorResultSchema),
+        responseJsonSchema: z.toJSONSchema(GeminiDirectorOutputSchema),
         temperature: DIRECTOR_TEMPERATURE,
       },
     });
@@ -532,25 +1205,20 @@ export async function directPromptsWithTrace(
       throw new Error("Gemini Prompt Director returned an empty response.");
     }
 
-    const parsed = PromptDirectorResultSchema.parse(JSON.parse(rawResponseText));
+    const rawParsed = GeminiDirectorOutputSchema.parse(
+      JSON.parse(rawResponseText)
+    );
 
-    if (parsed.validUpload) {
-      if (input.outputType === "selfie_pack" && parsed.fluxPrompts.length !== 5) {
-        while (parsed.fluxPrompts.length < 5) {
-          parsed.fluxPrompts.push(parsed.fluxPrompts[0]);
-        }
-        parsed.fluxPrompts = parsed.fluxPrompts.slice(0, 5);
-        parsed.klingPrompt = null;
-      } else if (input.outputType !== "selfie_pack") {
-        parsed.fluxPrompts = [parsed.fluxPrompts[0]];
-        if (!parsed.klingPrompt) {
-          parsed.klingPrompt = input.template.videoMotionPrompt;
-        }
-      }
-    }
+    const assembled = assembleDirectorResult({
+      raw: rawParsed,
+      outputType: input.outputType,
+      fallbackMotionPrompt: input.template.videoMotionPrompt,
+      templateHasR2Master,
+      templateHasDestinationR2,
+    });
 
     return {
-      result: parsed,
+      result: assembled,
       trace: {
         model: workerConfig.geminiDirectorModel,
         temperature: DIRECTOR_TEMPERATURE,
@@ -562,7 +1230,7 @@ export async function directPromptsWithTrace(
         targetFaces,
         frozenFaces,
         rawResponseText,
-        parsedResult: parsed,
+        parsedResult: assembled,
         usageMetadata,
         latencyMs: Date.now() - startMs,
       },
@@ -617,10 +1285,15 @@ export async function verifyAddedCastOutput(params: {
   imageBuffer: Buffer;
   expectedPersonCount: number;
   baseCharacterCount: number;
+  sceneSummary?: string;
 }): Promise<CastVerificationResult | null> {
   if (workerConfig.aiMockMode || !workerConfig.geminiApiKey) {
     return null;
   }
+
+  const settingCheck = params.sceneSummary?.trim()
+    ? `3. Set backgroundPreserved = false ONLY if the original template's setting and lighting ("${params.sceneSummary.trim()}") were replaced by an unrelated background.`
+    : `3. Set backgroundPreserved = false ONLY if the original template's setting and lighting were replaced by an unrelated plain wall or mismatched backdrop.`;
 
   try {
     const ai = new GoogleGenAI({ apiKey: workerConfig.geminiApiKey });
@@ -640,7 +1313,7 @@ export async function verifyAddedCastOutput(params: {
               text: `Inspect this generated group photo strictly.
 1. Count the exact number of distinct human people clearly visible in the foreground/midground group (expected: ${params.expectedPersonCount}, consisting of ${params.baseCharacterCount} original cast members plus ${params.expectedPersonCount - params.baseCharacterCount} newly added people).
 2. Set hasDuplicatePerson = true ONLY if two people in the photo clearly have the exact same cloned face.
-3. Set backgroundPreserved = false ONLY if the outdoor hillside/city/terrace backdrop looks completely replaced with a generic indoor wall or unrelated empty ocean.
+${settingCheck}
 4. Provide a brief 1-sentence issueSummary if any check fails, otherwise null.`,
             },
           ],

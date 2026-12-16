@@ -481,7 +481,7 @@ export default function AdminTemplatesPage() {
                 }
                 className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
               >
-                <option value="selfie_pack">Selfie Pack (5 HD)</option>
+                <option value="selfie_pack">Selfie Pack (3 HD)</option>
                 <option value="video_5s">5s Video</option>
                 <option value="video_10s">10s Transition</option>
                 <option value="video_30s">30s Finale</option>

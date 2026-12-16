@@ -69,7 +69,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#F59E0B",
     accentTo: "#B45309",
-    slotTag: "SCENE_01 // SQUAD",
+    slotTag: "Scene 1",
   },
   "era-transition": {
     id: "era-transition",
@@ -80,7 +80,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#F59E0B",
     accentTo: "#F43F5E",
-    slotTag: "SCENE_02 // TRANSITION",
+    slotTag: "Scene 2",
   },
   "loading-screen": {
     id: "loading-screen",
@@ -90,7 +90,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#D97706",
     accentTo: "#27272A",
-    slotTag: "SCENE_03 // PORTRAIT",
+    slotTag: "Scene 3",
   },
   "hillside-mansion": {
     id: "hillside-mansion",
@@ -100,7 +100,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#FBBF24",
     accentTo: "#E11D48",
-    slotTag: "SCENE_04 // VILLA",
+    slotTag: "Scene 4",
   },
   "getaway-car": {
     id: "getaway-car",
@@ -111,7 +111,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#F59E0B",
     accentTo: "#18181B",
-    slotTag: "SCENE_05 // GETAWAY",
+    slotTag: "Scene 5",
   },
   "desert-outlaw": {
     id: "desert-outlaw",
@@ -121,7 +121,7 @@ export const TEMPLATE_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1080x1350",
     accentFrom: "#EA580C",
     accentTo: "#451A03",
-    slotTag: "SCENE_06 // DESERT",
+    slotTag: "Scene 6",
   },
 };
 
@@ -134,7 +134,7 @@ export const WORLD_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1600x1000",
     accentFrom: "#F59E0B",
     accentTo: "#F43F5E",
-    slotTag: "WORLD_01 // LIVE",
+    slotTag: "Live now",
   },
   "frontier-outlaws": {
     id: "frontier-outlaws",
@@ -144,7 +144,7 @@ export const WORLD_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1600x1000",
     accentFrom: "#B45309",
     accentTo: "#7C2D12",
-    slotTag: "WORLD_02 // LOCKED",
+    slotTag: "Coming soon",
   },
   "midnight-drift": {
     id: "midnight-drift",
@@ -154,7 +154,7 @@ export const WORLD_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1600x1000",
     accentFrom: "#6366F1",
     accentTo: "#F43F5E",
-    slotTag: "WORLD_03 // LOCKED",
+    slotTag: "Coming soon",
   },
   "post-apocalyptic-wasteland": {
     id: "post-apocalyptic-wasteland",
@@ -164,7 +164,7 @@ export const WORLD_ASSETS: Record<string, AssetSlotEntry> = {
     dimensions: "1600x1000",
     accentFrom: "#D97706",
     accentTo: "#52525B",
-    slotTag: "WORLD_04 // LOCKED",
+    slotTag: "Coming soon",
   },
 };
 
@@ -184,7 +184,7 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     creatorHandle: "@kai.renders",
     title: "Saying goodbye to the hillside trio after 13 years",
     formatBadge: "HD Selfie Pack",
-    durationOrCount: "5 PORTRAITS",
+    durationOrCount: "3 PHOTOS",
     viewsLabel: "1.4M VIEWS",
     asset: {
       id: "creator-1",
@@ -200,8 +200,8 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
   {
     id: "showcase-2",
     creatorHandle: "@marcus.gg",
-    title: "Chapter V → Chapter VI coastal dusk wipe transition",
-    formatBadge: "10s Transition Clip",
+    title: "Chapter V to Chapter VI, ending at coastal dusk",
+    formatBadge: "10s Video",
     durationOrCount: "00:10 MP4",
     viewsLabel: "890K VIEWS",
     asset: {
@@ -219,8 +219,8 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
   {
     id: "showcase-3",
     creatorHandle: "@elena.streams",
-    title: "30s stream outro finale from hillside villa to coast",
-    formatBadge: "30s Transition Clip",
+    title: "30 second stream outro from the hillside to the coast",
+    formatBadge: "30s Video",
     durationOrCount: "00:30 MP4",
     viewsLabel: "620K VIEWS",
     asset: {
@@ -240,7 +240,7 @@ export const SHOWCASE_ITEMS: ShowcaseItem[] = [
     creatorHandle: "@dre.clips",
     title: "Hand-inked loading screen avatar pack for YouTube",
     formatBadge: "HD Selfie Pack",
-    durationOrCount: "5 PORTRAITS",
+    durationOrCount: "3 PHOTOS",
     viewsLabel: "410K VIEWS",
     asset: {
       id: "creator-4",

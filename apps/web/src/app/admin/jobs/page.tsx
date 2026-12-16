@@ -269,6 +269,11 @@ export default function AdminJobsQueuePage() {
                         >
                           {job.status} ({job.progress}%)
                         </Badge>
+                        {job.dryRun ? (
+                          <Badge variant="secondary" size="xs">
+                            DRY RUN
+                          </Badge>
+                        ) : null}
                         {job.isStuck ? (
                           <Badge variant="secondary" size="xs">
                             STUCK

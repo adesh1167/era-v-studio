@@ -1,7 +1,8 @@
 import { fal } from "@fal-ai/client";
-import type {
-  CharacterPlacementAction,
-  TargetAspectRatio,
+import {
+  inferAspectRatioFromDimensions,
+  type CharacterPlacementAction,
+  type TargetAspectRatio,
 } from "@retro-studio/shared";
 import { workerConfig } from "../config";
 import type {
@@ -70,11 +71,25 @@ function computeUnder1MpDimensions(width: number, height: number): {
 
 function getFluxImageDimensions(
   aspectRatio?: TargetAspectRatio,
-  baseDimensions?: { width: number; height: number }
+  baseDimensions?: { width: number; height: number },
+  isEditEndpoint = false
 ): {
   width: number;
   height: number;
 } {
+  if (
+    isEditEndpoint &&
+    (!aspectRatio || aspectRatio === "auto") &&
+    baseDimensions &&
+    baseDimensions.width > 0 &&
+    baseDimensions.height > 0
+  ) {
+    return computeUnder1MpDimensions(
+      baseDimensions.width,
+      baseDimensions.height
+    );
+  }
+
   switch (aspectRatio) {
     case "auto":
       if (
@@ -118,6 +133,13 @@ function isModerationError(error: unknown): boolean {
       ? `${error.name} ${error.message} ${JSON.stringify(error)}`
       : String(error);
   const normalized = raw.toLowerCase();
+  if (
+    normalized.includes("literal_error") ||
+    normalized.includes("validation_error") ||
+    normalized.includes("extra_forbidden")
+  ) {
+    return false;
+  }
   return (
     normalized.includes("content_policy") ||
     normalized.includes("moderation") ||
@@ -126,6 +148,48 @@ function isModerationError(error: unknown): boolean {
     normalized.includes("prohibited") ||
     normalized.includes("422")
   );
+}
+
+function extractImageContentType(
+  data: unknown,
+  fallback: string
+): string {
+  if (data && typeof data === "object") {
+    const obj = data as Record<string, unknown>;
+    if (Array.isArray(obj.images) && obj.images.length > 0) {
+      const first = obj.images[0] as Record<string, unknown> | undefined;
+      if (first && typeof first.content_type === "string" && first.content_type.trim()) {
+        return first.content_type.trim();
+      }
+    }
+    if (obj.image && typeof obj.image === "object") {
+      const img = obj.image as Record<string, unknown>;
+      if (typeof img.content_type === "string" && img.content_type.trim()) {
+        return img.content_type.trim();
+      }
+    }
+  }
+  return fallback;
+}
+
+export function resolveNanoBananaAspectRatio(
+  targetAspectRatio?: TargetAspectRatio,
+  baseDimensions?: { width: number; height: number }
+): TargetAspectRatio {
+  if (
+    baseDimensions &&
+    baseDimensions.width > 0 &&
+    baseDimensions.height > 0
+  ) {
+    return inferAspectRatioFromDimensions(
+      baseDimensions.width,
+      baseDimensions.height
+    );
+  }
+  if (targetAspectRatio && targetAspectRatio !== "auto") {
+    return targetAspectRatio;
+  }
+  return "auto";
 }
 
 function extractImageUrl(data: unknown): string | null {
@@ -168,6 +232,34 @@ function extractVideoUrl(data: unknown): string | null {
   return null;
 }
 
+export function adaptPromptForModel(
+  prompt: string,
+  isNanoBanana: boolean
+): string {
+  if (!isNanoBanana) {
+    return prompt;
+  }
+  const ordinals: Record<string, string> = {
+    "1": "first image",
+    "2": "second image",
+    "3": "third image",
+    "4": "fourth image",
+  };
+  return prompt.replace(
+    /(?:\bthe\s+)?@image([1-9]\d*)\b/gi,
+    (_match, indexStr: string, offset: number, fullStr: string) => {
+      const ordinal = ordinals[indexStr];
+      if (!ordinal) {
+        return `image ${indexStr}`;
+      }
+      const prefix = fullStr.slice(0, offset);
+      const atSentenceStart =
+        offset === 0 || /(?:^|[.!?]\s+|\n\s*)$/.test(prefix);
+      return `${atSentenceStart ? "The" : "the"} ${ordinal}`;
+    }
+  );
+}
+
 function enforceFluxEditGuardrails(
   prompt: string,
   imageCount: number,
@@ -191,34 +283,40 @@ function enforceFluxEditGuardrails(
   if (isAdditionMode) {
     const hasAdditionContract =
       trimmed.includes("CRITICAL: Render") ||
-      (lower.includes("distinct people") &&
-        (lower.includes("zero replacement") || lower.includes("zero duplication")));
+      (lower.includes("@image2") &&
+        (lower.includes("distinct") ||
+          lower.includes("side-by-side") ||
+          lower.includes("original") ||
+          lower.includes("same framing") ||
+          lower.includes("clearly visible") ||
+          lower.includes("fully in frame") ||
+          lower.includes("exact background")));
     if (hasAdditionContract) {
       return trimmed;
     }
 
     const totalClause =
       options?.expectedTotalPeople && options.expectedTotalPeople > 0
-        ? `exactly ${options.expectedTotalPeople} distinct people total`
-        : "every original character plus the newly added person(s)";
+        ? `all ${options.expectedTotalPeople} distinct people`
+        : "every original subject plus the newly added person(s)";
     const frozenClause =
       options?.frozenCastCount && options.frozenCastCount > 0
-        ? `all ${options.frozenCastCount} original @image1 characters`
-        : "every original character from @image1";
+        ? `all ${options.frozenCastCount} original @image1 subjects`
+        : "every original subject from @image1";
 
-    return `${trimmed} Ensure ${totalClause} with zero replacement and zero duplication—keep ${frozenClause} and @image1 landmarks untouched, using ${identityRefs} strictly for the newly added person(s)' facial likeness, hair, and skin tone.`;
+    return `${trimmed} Render ${totalClause} clearly separated side-by-side, preserving ${frozenClause} and @image1's setting intact, using ${identityRefs} strictly for the newly added person(s)' exact face, hairstyle, and natural skin tone.`;
   }
 
-  const hasFullSkinSync =
-    lower.includes("forearm") ||
-    (lower.includes("skin tone") &&
-      (lower.includes("hand") || lower.includes("thumbs-up")));
+  const hasIdentityLock =
+    (lower.includes("@image1") && lower.includes("@image2")) ||
+    lower.includes("skin tone") ||
+    lower.includes("likeness");
 
-  if (hasFullSkinSync) {
+  if (hasIdentityLock) {
     return trimmed;
   }
 
-  return `${trimmed} Keep @image1's exact poses, all non-target companions, and background architecture unchanged, ensuring 1:1 facial likeness, hair, and consistent skin tone from ${identityRefs} across every exposed face, neck, forearm, wrist, and hand.`;
+  return `${trimmed} Keep @image1's exact framing, poses, non-target subjects, and setting intact while preserving the exact face, hairstyle, and natural skin tone of ${identityRefs}.`;
 }
 
 export class FalImageProvider implements ImageProvider {
@@ -238,30 +336,47 @@ export class FalImageProvider implements ImageProvider {
     const isNanoBananaEndpoint = this.model.includes("nano-banana");
     const imageSize = getFluxImageDimensions(
       input.targetAspectRatio,
-      input.baseImageDimensions
+      input.baseImageDimensions,
+      isEditEndpoint
     );
     const orderedImageUrls =
       input.imageUrls && input.imageUrls.length > 0
         ? input.imageUrls
         : [input.referenceImageUrl];
 
-    const finalPrompt = isEditEndpoint
-      ? enforceFluxEditGuardrails(input.prompt, orderedImageUrls.length, {
-          placementAction: input.placementAction,
-          expectedTotalPeople: input.expectedTotalPeople,
-          frozenCastCount: input.frozenCastCount,
-        })
-      : input.prompt;
+    const guardedPrompt =
+      isEditEndpoint && !isNanoBananaEndpoint
+        ? enforceFluxEditGuardrails(input.prompt, orderedImageUrls.length, {
+            placementAction: input.placementAction,
+            expectedTotalPeople: input.expectedTotalPeople,
+            frozenCastCount: input.frozenCastCount,
+          })
+        : input.prompt;
+    const finalPrompt = adaptPromptForModel(guardedPrompt, isNanoBananaEndpoint);
     const guardrailApplied = finalPrompt !== input.prompt.trim();
+
+    const outputFormat = workerConfig.falImageOutputFormat;
+    const defaultNanoBananaContentType =
+      outputFormat === "jpeg"
+        ? "image/jpeg"
+        : outputFormat === "webp"
+          ? "image/webp"
+          : "image/png";
+    const nanoBananaAspectRatio = resolveNanoBananaAspectRatio(
+      input.targetAspectRatio,
+      input.baseImageDimensions
+    );
 
     const payload: Record<string, unknown> = isNanoBananaEndpoint
       ? {
-          image_urls: orderedImageUrls,
           prompt: finalPrompt,
-          aspect_ratio: input.targetAspectRatio ?? "auto",
-          resolution: workerConfig.falImageAdditionResolution || "1K",
-          num_images: 1,
-          output_format: "png",
+          aspect_ratio: nanoBananaAspectRatio,
+          output_format: outputFormat,
+          thinking_level: workerConfig.falImageThinkingLevel,
+          image_urls: orderedImageUrls,
+          ...(workerConfig.falImageAdditionResolution
+            ? { resolution: workerConfig.falImageAdditionResolution }
+            : {}),
         }
       : isEditEndpoint
         ? {
@@ -309,9 +424,12 @@ export class FalImageProvider implements ImageProvider {
         );
       }
 
+      const fallbackContentType = isNanoBananaEndpoint
+        ? defaultNanoBananaContentType
+        : "image/png";
       return {
         remoteUrl: url,
-        contentType: "image/png",
+        contentType: extractImageContentType(result.data, fallbackContentType),
         debug: {
           provider: this.name,
           model: this.model,
@@ -352,6 +470,87 @@ export class FalImageProvider implements ImageProvider {
   }
 }
 
+export type FalVideoAspectRatio =
+  | "auto"
+  | "16:9"
+  | "9:16"
+  | "1:1"
+  | "4:3"
+  | "3:4"
+  | "21:9";
+
+export type MinimaxH3AspectRatio =
+  | "adaptive"
+  | "21:9"
+  | "16:9"
+  | "4:3"
+  | "1:1"
+  | "3:4"
+  | "9:16";
+
+export type MinimaxH3Resolution = "480P" | "768P" | "1080P";
+
+const FAL_VIDEO_SUPPORTED_ASPECT_RATIOS = new Set<FalVideoAspectRatio>([
+  "auto",
+  "16:9",
+  "9:16",
+  "1:1",
+  "4:3",
+  "3:4",
+  "21:9",
+]);
+
+const MINIMAX_H3_SUPPORTED_ASPECT_RATIOS = new Set<MinimaxH3AspectRatio>([
+  "adaptive",
+  "21:9",
+  "16:9",
+  "4:3",
+  "1:1",
+  "3:4",
+  "9:16",
+]);
+
+export function resolveFalVideoAspectRatio(
+  targetAspectRatio?: TargetAspectRatio
+): FalVideoAspectRatio {
+  if (
+    targetAspectRatio &&
+    FAL_VIDEO_SUPPORTED_ASPECT_RATIOS.has(
+      targetAspectRatio as FalVideoAspectRatio
+    )
+  ) {
+    return targetAspectRatio as FalVideoAspectRatio;
+  }
+  return "auto";
+}
+
+export function resolveMinimaxH3AspectRatio(
+  targetAspectRatio?: TargetAspectRatio
+): MinimaxH3AspectRatio {
+  if (
+    targetAspectRatio &&
+    MINIMAX_H3_SUPPORTED_ASPECT_RATIOS.has(
+      targetAspectRatio as MinimaxH3AspectRatio
+    )
+  ) {
+    return targetAspectRatio as MinimaxH3AspectRatio;
+  }
+  return "adaptive";
+}
+
+export function resolveMinimaxH3Resolution(
+  resolution?: string
+): MinimaxH3Resolution {
+  const normalized = (resolution || "").trim().toUpperCase();
+  if (normalized === "480P") {
+    return "480P";
+  }
+  if (normalized === "1080P") {
+    return "1080P";
+  }
+  return "768P";
+}
+
 export class FalVideoProvider implements VideoProvider {
   public readonly name: string;
 
@@ -368,26 +567,46 @@ export class FalVideoProvider implements VideoProvider {
     const referenceUrls = (input.referenceImageUrls ?? [startImageUrl]).filter(
       (u) => typeof u === "string" && u.trim().length > 0
     );
-    const resolution = input.resolution || workerConfig.falVideoResolution || "720p";
+    const resolution = input.resolution || workerConfig.falVideoResolution || "768P";
 
+    const isMinimaxH3Endpoint =
+      this.model.includes("minimax/h3-max") ||
+      (this.model.includes("minimax/") &&
+        this.model.includes("reference-to-video"));
     const isReferenceEndpoint = this.model.includes("reference-to-video");
-    const payload: Record<string, unknown> = isReferenceEndpoint
+    const videoAspectRatio = resolveFalVideoAspectRatio(
+      input.targetAspectRatio
+    );
+
+    const minimaxPrompt = isMinimaxH3Endpoint
+      ? input.prompt.replace(/@image([1-9]\d*)\b/gi, "Image $1")
+      : input.prompt;
+
+    const payload: Record<string, unknown> = isMinimaxH3Endpoint
       ? {
-          start_image_url: startImageUrl,
-          image_urls: referenceUrls,
-          prompt: input.prompt,
-          duration: String(input.durationSeconds),
-          resolution,
-          ...(input.targetAspectRatio && input.targetAspectRatio !== "auto"
-            ? { aspect_ratio: input.targetAspectRatio }
-            : {}),
-        }
-      : {
+          prompt: minimaxPrompt,
+          reference_image_urls: referenceUrls,
           image_url: startImageUrl,
-          prompt: input.prompt,
-          duration: String(input.durationSeconds),
-          resolution,
-        };
+          duration: input.durationSeconds,
+          resolution: resolveMinimaxH3Resolution(resolution),
+          aspect_ratio: resolveMinimaxH3AspectRatio(input.targetAspectRatio),
+          prompt_expansion_mode: "disabled",
+        }
+      : isReferenceEndpoint
+        ? {
+            start_image_url: startImageUrl,
+            image_urls: referenceUrls,
+            prompt: input.prompt,
+            duration: String(input.durationSeconds),
+            resolution,
+            aspect_ratio: videoAspectRatio,
+          }
+        : {
+            image_url: startImageUrl,
+            prompt: input.prompt,
+            duration: String(input.durationSeconds),
+            resolution,
+          };
 
     const startMs = Date.now();
     try {

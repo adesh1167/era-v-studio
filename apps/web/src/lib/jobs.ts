@@ -1,12 +1,12 @@
 import type { GenerationJob, JobStatus, OutputType } from "@retro-studio/shared";
 
 export const JOB_STATUS_LABELS: Record<JobStatus, string> = {
-  queued: "Mission Queued — Initializing Worker",
-  generating_image: "Rendering Era V Farewell Portrait",
-  generating_video: "Directing Chapter Transition Clip",
-  post_processing: "Encoding Fast-Start 1080p MP4",
-  completed: "Mission Complete — Ready in Vault",
-  failed: "Mission Aborted",
+  queued: "In the queue",
+  generating_image: "Creating your photos",
+  generating_video: "Creating your video",
+  post_processing: "Finishing your 1080p video",
+  completed: "Done. Ready in your vault",
+  failed: "Something went wrong",
 };
 
 const VALID_STATUSES = new Set<JobStatus>([
@@ -82,6 +82,12 @@ export function parseGenerationJob(
       typeof data.targetAspectRatio === "string"
         ? (data.targetAspectRatio as GenerationJob["targetAspectRatio"])
         : undefined,
+    ...(data.dryRun === true ? { dryRun: true } : {}),
+    ...(data.dryRunResult &&
+    typeof data.dryRunResult === "object" &&
+    Array.isArray((data.dryRunResult as { prompts?: unknown }).prompts)
+      ? { dryRunResult: data.dryRunResult as GenerationJob["dryRunResult"] }
+      : {}),
     outputUrls: Array.isArray(data.outputUrls)
       ? data.outputUrls.map((u) => String(u))
       : [],
@@ -121,7 +127,7 @@ export function getJobExpiryInfo(job: GenerationJob): {
   const anchorMs = Date.parse(anchorIso);
   if (!Number.isFinite(anchorMs)) {
     return {
-      label: "14d vault retention",
+      label: "Kept for 14 days",
       expired: false,
       daysLeft: RETENTION_DAYS,
     };
@@ -133,7 +139,7 @@ export function getJobExpiryInfo(job: GenerationJob): {
 
   if (remainingMs <= 0) {
     return {
-      label: "EXPIRED // 14D",
+      label: "EXPIRED",
       expired: true,
       daysLeft: 0,
     };
@@ -141,14 +147,14 @@ export function getJobExpiryInfo(job: GenerationJob): {
 
   if (daysLeft === 1) {
     return {
-      label: "EXPIRES IN 01D",
+      label: "1 DAY LEFT",
       expired: false,
       daysLeft: 1,
     };
   }
 
   return {
-    label: `EXPIRES IN ${String(daysLeft).padStart(2, "0")}D`,
+    label: `${daysLeft} DAYS`,
     expired: false,
     daysLeft,
   };
@@ -170,10 +176,10 @@ export function formatJobDate(iso: string): string {
 export function formatJobErrorMessage(errorMessage?: string | null): string {
   const raw = (errorMessage ?? "").trim();
   if (!raw) {
-    return "Generation encountered an error.";
+    return "Something went wrong. Please try again.";
   }
   if (/aborted due to timeout|timeout/i.test(raw)) {
-    return "We could not queue your job with the media worker. Your credits have been automatically refunded.";
+    return "We could not start your creation. Your credits have been returned.";
   }
   return raw;
 }

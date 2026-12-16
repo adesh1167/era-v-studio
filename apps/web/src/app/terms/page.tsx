@@ -17,32 +17,32 @@ export default function TermsPage() {
           1. Service Overview
         </h2>
         <p>
-          Era V Studio provides AI-powered image and video stylization services
-          that transform user-submitted portraits into original open-world heist,
-          West Coast farewell, and coastal dusk aesthetic artwork.
+          Era V Studio turns your selfies into photos and videos
+          in an original West Coast farewell style,
+          from golden hillsides to coastal dusk.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          2. Credits &amp; Usage
+          2. Credits
         </h2>
         <p>
-          Generations are billed on a pay-as-you-go credit basis. Credits are
-          deducted when a job is queued and are automatically refunded if a job
-          permanently fails due to a system error. Purchased credits do not
+          You pay as you go with credits. Credits are taken when you start a
+          creation and returned automatically if it fails because of a problem on
+          our side. Purchased credits do not
           expire.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          3. Acceptable Use
+          3. Using the service
         </h2>
         <p>
-          You must only upload photos of yourself or individuals from whom you
-          have explicit permission. You may not use the service to generate
-          unlawful, defamatory, non-consensual, or infringing content.
+          Only upload photos of yourself or people who have said you can. Do not
+          use the service to make anything unlawful, defamatory, non-consensual
+          or infringing.
         </p>
       </section>
 

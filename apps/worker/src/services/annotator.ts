@@ -35,7 +35,7 @@ CRITICAL RULES:
    - "group_insert": Use ONLY when there is an intentionally empty/open foreground space meant to insert a new person beside fixed crew members without replacing anyone.
    - "world_destination": Pure destination scenery/environment with no replaceable foreground character (or destination scenery with background figures).
    - For each replaceable slot, describe exact position, exact clothing, poseAndExpression (explicitly noting if they wear dark sunglasses!), genderPresentation ("male" | "female" | "neutral"), and EVERY disconnected exposed skin part in visibleSkinAreas (e.g. ["face and ears", "open-collar neck", "extended bottom-left forearm from rolled suit sleeve", "raised ringed hand making shaka/thumbs-up gesture"]).
-5. FIXED ELEMENTS: Explicitly list every non-replaced background/companion character (position, build, hair, outfit, gesture), vehicles, architecture, pools, helicopters, skyline landmarks, and hillside signs that image editors must preserve 100% untouched.
+5. FIXED ELEMENTS: Explicitly list every non-replaced background/companion character (position, build, hair, outfit, gesture), vehicles, architecture, landmarks, and background props that image editors must preserve 100% untouched.
 6. COMPLIANCE FLAGS: Report visible logos/text overlays, watermarks, or weapon-like props honestly in complianceFlags.
 7. FACE BOUNDING BOXES (detectedFaces):
    - When role = "base": Detect EVERY clearly visible human face in the image (whether 1, 2, 3, 4, 5, or more), ordered left-to-right ("face_1", "face_2", "face_3", ...). For each face, return:
@@ -47,7 +47,23 @@ CRITICAL RULES:
      - visibleSkinAreas: Every disconnected exposed skin region for that character (face, neck, forearms, hands, etc.).
      - genderPresentation: "male" | "female" | "neutral".
      - box: Tight normalized face bounding box on a 0..1000 scale { ymin, xmin, ymax, xmax } where 0 is top/left and 1000 is bottom/right, tightly framing the head/face.
-   - When role = "destination": Return detectedFaces = [] (face bounding boxes are only required on the base image).`;
+   - When role = "destination": Return detectedFaces = [] (face bounding boxes are only required on the base image).
+8. CAMERA GEOMETRY, INSERTION ZONES, COUPLE FIT & WARDROBE STYLE:
+   - When role = "base":
+     - cameraGeometry:
+       - shotType: one of "close_up" | "medium_bust" | "waist_up" | "three_quarter" | "full_body".
+       - lensFeel: concise lens description (e.g. "24mm wide handheld selfie" or "50mm cinematic portrait").
+       - cameraAngle: concise angle description (e.g. "eye-level slight low angle").
+       - lightingDirection: concise lighting direction and quality (e.g. "high bright sunlight from upper-left with soft ambient fill").
+     - insertionZones: list genuinely open spaces where a new person can stand naturally without overlapping existing faces. For each zone:
+       - zoneId: one of "left" | "right" | "foreground_left" | "foreground_right" | "center_foreground".
+       - depthPlane: "foreground" | "midground".
+       - availableWidthPct: estimated open horizontal frame width (0..100).
+       - referenceFaceId: nearest detectedFaces[].faceId to match head scale and eye-line against, or null when 0 faces exist.
+       - recommendedPose: concise natural pose fitting the scene (e.g. "relaxed shoulder-angled stance smiling toward camera").
+     - canFitCoupleAddition: Set canFitCoupleAddition = true whenever there is at least 15% open flanking space (foreground OR midground) on both the left and right sides of the existing subjects where two people can stand beside the group—even if an existing character's arm or shoulder extends near the bottom edge. Otherwise false.
+     - wardrobeStyle: concise era and setting wardrobe theme matching the scene (e.g. "modern casual coastal", "1899 western frontier", "cyberpunk streetwear", "tactical urban", "retro 80s neon resort").
+   - When role = "destination": Return cameraGeometry = null, insertionZones = [], canFitCoupleAddition = false, wardrobeStyle = null.`;
 
 function buildMockPayload(
   templateId: string,
@@ -73,6 +89,10 @@ function buildMockPayload(
         hasVisibleWeapon: false,
         notes: null,
       },
+      cameraGeometry: null,
+      insertionZones: [],
+      canFitCoupleAddition: false,
+      wardrobeStyle: null,
     });
   }
 
@@ -125,6 +145,30 @@ function buildMockPayload(
       hasVisibleWeapon: false,
       notes: null,
     },
+    cameraGeometry: {
+      shotType: "waist_up",
+      lensFeel: "28mm handheld portrait",
+      cameraAngle: "eye-level",
+      lightingDirection: "warm golden-hour rim light from upper-right",
+    },
+    insertionZones: [
+      {
+        zoneId: "left",
+        depthPlane: "foreground",
+        availableWidthPct: 24,
+        referenceFaceId: "face_1",
+        recommendedPose: "relaxed stance angled slightly inward smiling toward camera",
+      },
+      {
+        zoneId: "right",
+        depthPlane: "foreground",
+        availableWidthPct: 24,
+        referenceFaceId: "face_2",
+        recommendedPose: "natural friendly stance beside the right subject",
+      },
+    ],
+    canFitCoupleAddition: true,
+    wardrobeStyle: "modern casual coastal",
   });
 }
 
@@ -151,8 +195,8 @@ export async function annotateTemplateFromR2(
   const temperature = 0.2;
   const userPrompt =
     role === "base"
-      ? `Annotate base template "${templateId}" (role: "base"). Detect and return tight 0..1000 face bounding boxes in detectedFaces for EVERY clearly visible face (1, 2, 3, 4, 5, or more) ordered left-to-right.`
-      : `Annotate destination template "${templateId}" (role: "destination"). Return detectedFaces as an empty array [].`;
+      ? `Annotate base template "${templateId}" (role: "base"). Detect and return tight 0..1000 face bounding boxes in detectedFaces for EVERY clearly visible face (1, 2, 3, 4, 5, or more) ordered left-to-right, and populate cameraGeometry, insertionZones, canFitCoupleAddition, and wardrobeStyle.`
+      : `Annotate destination template "${templateId}" (role: "destination"). Return detectedFaces = [], cameraGeometry = null, insertionZones = [], canFitCoupleAddition = false, and wardrobeStyle = null.`;
 
   let r2Url: string | undefined;
   let sha256: string | undefined;
@@ -289,12 +333,45 @@ export async function annotateTemplateFromR2(
       const parsedPayload = GeminiAnnotationPayloadSchema.parse(
         JSON.parse(rawResponseText)
       );
+      const faces =
+        role === "base"
+          ? sanitizeDetectedFaces(parsedPayload.detectedFaces)
+          : [];
+      const zones = role === "base" ? (parsedPayload.insertionZones ?? []) : [];
+      const hasLeftZone = zones.some(
+        (z) =>
+          (z.zoneId === "left" || z.zoneId === "foreground_left") &&
+          z.availableWidthPct >= 15
+      );
+      const hasRightZone = zones.some(
+        (z) =>
+          (z.zoneId === "right" || z.zoneId === "foreground_right") &&
+          z.availableWidthPct >= 15
+      );
+      const minFaceX =
+        faces.length > 0 ? Math.min(...faces.map((f) => f.box.xmin)) : 1000;
+      const maxFaceX =
+        faces.length > 0 ? Math.max(...faces.map((f) => f.box.xmax)) : 0;
+      const hasWideMargins =
+        faces.length > 0 && minFaceX >= 180 && 1000 - maxFaceX >= 180;
+      const canFitCoupleAddition =
+        role === "base"
+          ? Boolean(parsedPayload.canFitCoupleAddition) ||
+            (hasLeftZone && hasRightZone) ||
+            hasWideMargins
+          : false;
+
       payload = {
         ...parsedPayload,
-        detectedFaces:
-          role === "base"
-            ? sanitizeDetectedFaces(parsedPayload.detectedFaces)
-            : [],
+        detectedFaces: faces,
+        canFitCoupleAddition,
+        ...(role === "destination"
+          ? {
+              cameraGeometry: null,
+              insertionZones: [],
+              wardrobeStyle: null,
+            }
+          : {}),
       };
     }
 

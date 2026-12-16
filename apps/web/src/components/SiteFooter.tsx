@@ -14,12 +14,12 @@ export function SiteFooter() {
               ERA V <span className="text-primary">STUDIO</span>
             </p>
             <Badge variant="surface" size="xs" className="tracking-widest">
-              Chapter V → VI
+              Chapter V to VI
             </Badge>
           </div>
           <p className="max-w-md text-xs leading-relaxed text-muted">
-            Original open-world heist &amp; coastal dusk tribute portraits and
-            1080p transition clips. Independent fan-inspired aesthetic engine.
+            Original tribute selfies and 1080p videos, from the West Coast to
+            the coastal dusk. An independent fan tribute.
             Support:{" "}
             <a
               href={`mailto:${supportEmail}`}

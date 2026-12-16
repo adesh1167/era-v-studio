@@ -212,6 +212,41 @@ export const ComplianceFlagsSchema = z.object({
 });
 export type ComplianceFlags = z.infer<typeof ComplianceFlagsSchema>;
 
+export const CameraShotTypeSchema = z.enum([
+  "close_up",
+  "medium_bust",
+  "waist_up",
+  "three_quarter",
+  "full_body",
+]);
+export type CameraShotType = z.infer<typeof CameraShotTypeSchema>;
+
+export const CameraGeometrySchema = z.object({
+  shotType: CameraShotTypeSchema,
+  lensFeel: z.string(),
+  cameraAngle: z.string(),
+  lightingDirection: z.string(),
+});
+export type CameraGeometry = z.infer<typeof CameraGeometrySchema>;
+
+export const InsertionZoneIdSchema = z.enum([
+  "left",
+  "right",
+  "foreground_left",
+  "foreground_right",
+  "center_foreground",
+]);
+export type InsertionZoneId = z.infer<typeof InsertionZoneIdSchema>;
+
+export const InsertionZoneSchema = z.object({
+  zoneId: InsertionZoneIdSchema,
+  depthPlane: z.enum(["foreground", "midground"]),
+  availableWidthPct: z.number().min(0).max(100),
+  referenceFaceId: z.string().nullable(),
+  recommendedPose: z.string(),
+});
+export type InsertionZone = z.infer<typeof InsertionZoneSchema>;
+
 /**
  * Structured payload returned directly by Gemini Vision in scripts/annotate-templates.ts.
  */
@@ -224,6 +259,10 @@ export const GeminiAnnotationPayloadSchema = z.object({
   fixedElements: z.array(z.string()),
   sceneSummary: z.string(),
   complianceFlags: ComplianceFlagsSchema,
+  cameraGeometry: CameraGeometrySchema.nullable().optional(),
+  insertionZones: z.array(InsertionZoneSchema).optional(),
+  canFitCoupleAddition: z.boolean().optional(),
+  wardrobeStyle: z.string().nullable().optional(),
 });
 export type GeminiAnnotationPayload = z.infer<
   typeof GeminiAnnotationPayloadSchema

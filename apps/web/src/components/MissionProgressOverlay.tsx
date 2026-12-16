@@ -26,10 +26,10 @@ import {
 
 const PIPELINE_STEPS = [
   { key: "queued", label: "Queued" },
-  { key: "generating_image", label: "Portrait Art" },
-  { key: "generating_video", label: "Motion Pass" },
-  { key: "post_processing", label: "MP4 Stitch" },
-  { key: "completed", label: "Vault Ready" },
+  { key: "generating_image", label: "Photos" },
+  { key: "generating_video", label: "Animation" },
+  { key: "post_processing", label: "Finishing" },
+  { key: "completed", label: "Ready" },
 ] as const;
 
 function getStepIndex(job: GenerationJob): number {
@@ -180,22 +180,22 @@ export function MissionProgressOverlay() {
     Boolean(pendingLaunch?.error || trackedJob?.status === "failed");
 
   const eyebrowText = isLaunchMode
-    ? "MISSION TELEMETRY // LIVE"
+    ? "LIVE PROGRESS"
     : runningJobs.length > 0
-      ? `ACTIVE MISSIONS (${runningJobs.length})`
-      : "MISSION TELEMETRY // COMPLETE";
+      ? `IN PROGRESS (${runningJobs.length})`
+      : "PROGRESS COMPLETE";
 
   const headingText = isLaunchMode
     ? pendingLaunch?.error
-      ? "MISSION LAUNCH INTERRUPTED"
+      ? "COULD NOT START"
       : trackedJob?.status === "completed"
-        ? "MISSION COMPLETE"
+        ? "ALL DONE"
         : trackedJob?.status === "failed"
-          ? "MISSION ABORTED"
-          : "MISSION IN PROGRESS"
+          ? "SOMETHING WENT WRONG"
+          : "CREATING YOUR SELFIE"
     : runningJobs.length > 0
-      ? "RUNNING MISSIONS SUMMARY"
-      : "ALL QUEUED MISSIONS FINISHED";
+      ? "IN PROGRESS"
+      : "ALL FINISHED";
 
   return (
     <dialog
@@ -238,7 +238,7 @@ export function MissionProgressOverlay() {
             size="icon"
             autoFocus
             onClick={handleDismiss}
-            aria-label="Close mission progress overlay"
+            aria-label="Close progress window"
             className="shrink-0 text-muted-soft hover:bg-white/15"
           >
             <X className="h-4 w-4" aria-hidden="true" />
@@ -258,8 +258,8 @@ export function MissionProgressOverlay() {
                   <div className="space-y-1">
                     <p className="font-semibold">{pendingLaunch.error}</p>
                     <p className="text-xs text-muted-soft">
-                      Dismiss this overlay to adjust your portrait or settings in
-                      the Studio console.
+                      Close this window to change your photo or settings in
+                      the Studio.
                     </p>
                   </div>
                 </div>
@@ -285,13 +285,13 @@ export function MissionProgressOverlay() {
                 </div>
 
                 <p className="text-sm font-bold text-foreground">
-                  Uploading Portrait &amp; Queuing Mission...
+                  Uploading your selfie...
                 </p>
 
                 <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/10">
                   <div className="bg-brand-gradient-rich h-full w-1/3 animate-pulse rounded-full" />
                   <progress
-                    aria-label="Launching mission"
+                    aria-label="Starting your creation"
                     className="visually-hidden"
                   />
                 </div>
@@ -311,6 +311,11 @@ export function MissionProgressOverlay() {
                       >
                         {GENERATION_COSTS[trackedJob.outputType].durationBadge}
                       </Badge>
+                      {trackedJob.dryRun ? (
+                        <Badge variant="secondary" size="sm" className="font-mono">
+                          DRY RUN
+                        </Badge>
+                      ) : null}
                       <span className="font-mono text-[10px] text-muted">
                         JOB_ID: {trackedJob.id.slice(0, 8).toUpperCase()}
                       </span>
@@ -335,7 +340,7 @@ export function MissionProgressOverlay() {
                       <progress
                         value={trackedJob.progress}
                         max={100}
-                        aria-label="Mission generation progress"
+                        aria-label="Creation progress"
                         className="visually-hidden"
                       />
                     </div>
@@ -423,14 +428,14 @@ export function MissionProgressOverlay() {
 
                 {isJobInProgress(trackedJob.status) ? (
                   <p className="text-xs text-muted">
-                    You can stay in Studio or head to the Media Vault while your
-                    render continues in the background.
+                    You can stay here or open your vault. Your creation
+                    keeps going in the background.
                   </p>
                 ) : null}
               </div>
             ) : (
               <p className="text-xs text-muted">
-                Tracking your latest mission in the background.
+                Following your latest creation.
               </p>
             )
           ) : runningJobs.length > 0 ? (
@@ -521,7 +526,7 @@ export function MissionProgressOverlay() {
             </div>
           ) : (
             <p className="text-xs text-muted">
-              No active missions currently running.
+              Nothing is running right now.
             </p>
           )}
         </div>
@@ -538,7 +543,7 @@ export function MissionProgressOverlay() {
                   className="font-semibold text-muted-soft"
                 >
                   <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                  <span>Check in Media Vault</span>
+                  <span>Open Media Vault</span>
                 </Button>
               ) : null}
               <Button
@@ -567,7 +572,7 @@ export function MissionProgressOverlay() {
                 className="shadow-none"
               >
                 <FolderKanban className="h-4 w-4" aria-hidden="true" />
-                <span>Check in Media Vault</span>
+                <span>Open Media Vault</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             </>

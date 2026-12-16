@@ -3,6 +3,7 @@ import {
   TEMPLATE_ANNOTATIONS,
   TemplateAnnotationsManifestSchema,
   getTemplateTargetAspectRatio,
+  inferAspectRatioFromDimensions,
   mergeDynamicTemplates,
   type OutputType,
   type RetroTemplate,
@@ -219,9 +220,21 @@ export async function getLiveTemplateContext(
     baseAnnotation
   );
 
+  const inferredBaseAspect =
+    baseAnnotation?.width && baseAnnotation?.height
+      ? inferAspectRatioFromDimensions(
+          baseAnnotation.width,
+          baseAnnotation.height
+        )
+      : baseAnnotation?.aspectRatio && baseAnnotation.aspectRatio !== "auto"
+        ? baseAnnotation.aspectRatio
+        : undefined;
+
   const targetAspectRatio: TargetAspectRatio =
-    baseAnnotation?.aspectRatio ??
-    template.defaultAspectRatio ??
+    inferredBaseAspect ??
+    (template.defaultAspectRatio && template.defaultAspectRatio !== "auto"
+      ? template.defaultAspectRatio
+      : undefined) ??
     getTemplateTargetAspectRatio(template.id, outputType);
 
   return {

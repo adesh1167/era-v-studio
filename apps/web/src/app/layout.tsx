@@ -29,11 +29,11 @@ const appUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(appUrl),
   title: {
-    default: "Era V Studio — The Era V Farewell AI Selfie & Video Studio",
+    default: "Era V Studio: AI Selfie & Video Studio",
     template: "%s | Era V Studio",
   },
   description:
-    "Create one last squad selfie with the outgoing West Coast heist crew or render a cinematic 1080p Chapter V to Chapter VI transition video.",
+    "Make one last squad selfie with the West Coast crew, or a 1080p video from Chapter V to Chapter VI.",
   keywords: [
     "Era V farewell selfie",
     "West Coast heist tribute AI",
@@ -44,16 +44,16 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: appUrl,
-    title: "Era V Studio — One Last Selfie Before The Next Era",
+    title: "Era V Studio: One Last Selfie Before The Next Era",
     description:
-      "Turn any selfie into 5 Era V Farewell portraits or a cinematic 1080p Chapter V → Chapter VI transition clip.",
+      "Turn a selfie into Era V Farewell photos, or a 1080p video from Chapter V to Chapter VI.",
     siteName: "Era V Studio",
   },
   twitter: {
     card: "summary_large_image",
-    title: "Era V Studio — The Era V Farewell Tribute Studio",
+    title: "Era V Studio: Era V Farewell Tribute",
     description:
-      "Turn any selfie into 5 Era V Farewell portraits or a cinematic 1080p Chapter V → Chapter VI transition clip.",
+      "Turn a selfie into Era V Farewell photos, or a 1080p video from Chapter V to Chapter VI.",
   },
   other: {
     "color-scheme": "dark",

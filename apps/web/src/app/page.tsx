@@ -1,5 +1,8 @@
 import { LandingClient } from "@/components/LandingClient";
+import { getServerCouplesExtraCredits } from "@/lib/couplesPricing";
 
 export default function HomePage() {
-  return <LandingClient />;
+  const couplesExtraCredits = getServerCouplesExtraCredits();
+
+  return <LandingClient couplesExtraCredits={couplesExtraCredits} />;
 }

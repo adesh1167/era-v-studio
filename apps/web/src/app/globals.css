@@ -257,6 +257,66 @@ body {
   }
 }
 
+/* Trailer-style hero: sunset grade, vignette, scanlines, ticker */
+.hero-trailer-grade {
+  background:
+    linear-gradient(
+      180deg,
+      rgba(9, 9, 11, 0.85) 0%,
+      rgba(9, 9, 11, 0.65) 35%,
+      rgba(9, 9, 11, 0.92) 100%
+    ),
+    linear-gradient(
+      115deg,
+      color-mix(in srgb, var(--secondary) 24%, transparent),
+      transparent 45%,
+      color-mix(in srgb, var(--primary) 18%, transparent)
+    ),
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.25) 30%, rgba(0, 0, 0, 0.8) 100%);
+  mix-blend-mode: normal;
+}
+
+.hero-scanlines {
+  background: repeating-linear-gradient(
+    0deg,
+    rgba(255, 255, 255, 0.035) 0,
+    rgba(255, 255, 255, 0.035) 1px,
+    transparent 1px,
+    transparent 3px
+  );
+}
+
+.hero-title-glow {
+  text-shadow:
+    0 0 28px color-mix(in srgb, var(--secondary) 55%, transparent),
+    0 4px 0 rgba(0, 0, 0, 0.35);
+}
+
+.hero-corner {
+  position: absolute;
+  width: 28px;
+  height: 28px;
+  border-color: color-mix(in srgb, var(--primary) 80%, white);
+  opacity: 0.8;
+}
+
+@keyframes hero-ticker {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.hero-ticker-track {
+  display: flex;
+  width: max-content;
+  @media (prefers-reduced-motion: no-preference) {
+    animation: hero-ticker 38s linear infinite;
+  }
+}
+
 .hud-live-dot {
   @media (prefers-reduced-motion: no-preference) {
     animation: hud-pulse 2.2s ease-in-out infinite;

@@ -14,33 +14,33 @@ export default function RefundsPage() {
     <LegalDocument title="REFUND POLICY">
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          1. Automatic Credit Refunds
+          1. Failed creations
         </h2>
         <p>
-          If an AI image or video generation job fails permanently due to a
-          system or upstream processing error, your spent credits are
-          automatically refunded to your Era V Studio account.
+          If a photo or video fails because of a problem on our side, your
+          credits are
+          returned to your account automatically.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          2. Unused Credit Pack Refunds
+          2. Unused credit packs
         </h2>
         <p>
           Unused credit packs may be refunded within 7 days of purchase provided
           none of the credits in the pack have been spent. Once credits are
-          consumed for GPU rendering, they are non-refundable except where
+          used, they cannot be refunded except where
           required by applicable law.
         </p>
       </section>
 
       <section className="space-y-2">
         <h2 className="text-lg font-semibold text-foreground">
-          3. Requesting Support
+          3. Contact us
         </h2>
         <p>
-          To request an unused-pack refund or report a billing issue, email{" "}
+          For a refund or a billing problem, email{" "}
           <a
             href={`mailto:${supportEmail}`}
             className="text-primary-light underline"

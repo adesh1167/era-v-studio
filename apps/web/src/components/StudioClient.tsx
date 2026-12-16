@@ -17,10 +17,12 @@ import {
   ArrowLeft,
   ArrowRight,
   Bell,
+  Bug,
   Check,
   CheckCircle2,
   Coins,
   Compass,
+  Copy,
   Download,
   Film,
   Image as ImageIcon,
@@ -47,6 +49,7 @@ import {
 } from "@retro-studio/shared";
 import { AssetSlot } from "@/components/AssetSlot";
 import { FaceTargetPicker } from "@/components/FaceTargetPicker";
+import { StudioSkeleton } from "@/components/StudioSkeleton";
 import { useAuth } from "@/components/AuthProvider";
 import { useMissionProgress } from "@/components/MissionProgressProvider";
 import {
@@ -59,6 +62,7 @@ import {
   buttonStyles,
 } from "@/components/ui";
 import { getTemplateAssetForTemplate, getWorldAsset } from "@/lib/assets";
+import { getClientCouplesExtraCredits } from "@/lib/couplesPricing";
 import { useLiveTemplates } from "@/lib/useLiveTemplates";
 import {
   downloadAllJobImages,
@@ -83,35 +87,35 @@ const OUTPUT_OPTIONS = [
 
 const PIPELINE_STEPS = [
   { key: "queued", label: "Queued" },
-  { key: "generating_image", label: "Portrait Art" },
-  { key: "generating_video", label: "Motion Pass" },
-  { key: "post_processing", label: "MP4 Stitch" },
-  { key: "completed", label: "Vault Ready" },
+  { key: "generating_image", label: "Photos" },
+  { key: "generating_video", label: "Animation" },
+  { key: "post_processing", label: "Finishing" },
+  { key: "completed", label: "Ready" },
 ] as const;
 
 const FACE_TIPS = [
-  "Even front lighting with unobstructed facial features",
-  "Single subject centered at eye level per upload",
-  "Avoid heavy social filters or dark sunglasses",
-  "JPEG, PNG, or WebP up to 10 MB",
+  "Even light on your face, nothing covering it",
+  "Just you in the photo, centered",
+  "Skip heavy filters and dark sunglasses",
+  "JPEG, PNG or WebP, up to 10 MB",
 ];
 
 const CHARACTER_SLOT_OPTIONS: Array<{
   value: CharacterSlot;
   label: string;
 }> = [
-  { value: "auto", label: "Auto-Detect" },
-  { value: "male_lead", label: "Male Lead" },
-  { value: "female_lead", label: "Female Lead" },
-  { value: "duo_both", label: "Couples Mode (2 Photos)" },
+  { value: "auto", label: "Auto" },
+  { value: "male_lead", label: "Male lead" },
+  { value: "female_lead", label: "Female lead" },
+  { value: "duo_both", label: "Couples (2 photos)" },
 ];
 
 const ADDITION_SLOT_OPTIONS: Array<{
   value: CharacterSlot;
   label: string;
 }> = [
-  { value: "auto", label: "Solo (Add 1 Person)" },
-  { value: "duo_both", label: "Couples Mode (Add 2 — 1 Each Side)" },
+  { value: "auto", label: "Solo (1 person)" },
+  { value: "duo_both", label: "Couples (1 photo each)" },
 ];
 
 type SupportedSelfieMime = "image/jpeg" | "image/png" | "image/webp";
@@ -156,7 +160,7 @@ async function normalizeAndValidateSelfieFile(
   file: File
 ): Promise<{ file: File } | { error: string }> {
   if (file.size <= 0 || file.size > MAX_FILE_BYTES) {
-    return { error: "Image file must be under 10 MB." };
+    return { error: "Image must be under 10 MB." };
   }
 
   let normalizedType = file.type.trim().toLowerCase();
@@ -201,7 +205,7 @@ async function normalizeAndValidateSelfieFile(
     }
   }
 
-  return { error: "Please upload a JPEG, PNG, or WebP portrait image." };
+  return { error: "Please upload a JPEG, PNG or WebP photo." };
 }
 
 type BriefingStep = 1 | 2 | 3 | 4;
@@ -211,10 +215,10 @@ const BRIEFING_TABS: Array<{
   code: string;
   label: string;
 }> = [
-  { step: 1, code: "01", label: "Select World" },
-  { step: 2, code: "02", label: "Tribute Scene" },
-  { step: 3, code: "03", label: "Upload Selfie" },
-  { step: 4, code: "04", label: "Format & Duration" },
+  { step: 1, code: "01", label: "World" },
+  { step: 2, code: "02", label: "Scene" },
+  { step: 3, code: "03", label: "Your selfie" },
+  { step: 4, code: "04", label: "Format" },
 ];
 
 function getStepIndex(job: GenerationJob): number {
@@ -234,9 +238,15 @@ function getStepIndex(job: GenerationJob): number {
   }
 }
 
-export function StudioClient() {
+export interface StudioClientProps {
+  couplesExtraCredits?: number;
+}
+
+export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
+  const extraCouplesCredits = getClientCouplesExtraCredits(couplesExtraCredits);
   const searchParams = useSearchParams();
-  const { user, profile, loading: authLoading, getIdToken } = useAuth();
+  const { user, profile, adminRole, loading: authLoading, getIdToken } = useAuth();
+  const isAdmin = Boolean(adminRole);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const fileInput2Ref = useRef<HTMLInputElement | null>(null);
 
@@ -289,6 +299,8 @@ export function StudioClient() {
   } = useMissionProgress();
 
   const [submitting, setSubmitting] = useState(false);
+  const [dryRun, setDryRun] = useState(false);
+  const [copiedDryRunKey, setCopiedDryRunKey] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [downloadingMode, setDownloadingMode] = useState<
@@ -487,7 +499,7 @@ export function StudioClient() {
       }
     } catch (err) {
       setDownloadError(
-        err instanceof Error ? err.message : "Download failed. Please retry."
+        err instanceof Error ? err.message : "Download failed. Please try again."
       );
     } finally {
       setDownloadingMode(null);
@@ -499,7 +511,7 @@ export function StudioClient() {
     setFormError(null);
 
     if (!user) {
-      setFormError("Please sign in to launch a mission.");
+      setFormError("Sign in to create your selfie.");
       return;
     }
 
@@ -526,8 +538,8 @@ export function StudioClient() {
       if (selectedFaceIds.length !== expectedCount) {
         setFormError(
           couplesActive
-            ? "Select 2 faces on the scene preview in Step 03 for Couples Mode."
-            : "Select a face on the scene preview in Step 03 to replace."
+            ? "Pick 2 faces on the scene in Step 3 for Couples Mode."
+            : "Pick the face to replace on the scene in Step 3."
         );
         goToStep(3);
         return;
@@ -535,24 +547,33 @@ export function StudioClient() {
     }
 
     if (!selectedFile) {
-      setFormError("Upload a selfie portrait in Step 03 before launching.");
+      setFormError("Upload your selfie in Step 3 first.");
       goToStep(3);
       return;
     }
 
     if (couplesActive && !selectedFile2) {
       setFormError(
-        "Couples Mode requires a second selfie portrait in Step 03."
+        "Couples Mode needs a second selfie in Step 3."
       );
       goToStep(3);
       return;
     }
 
-    const cost = getGenerationCost(outputType);
+    const cost = effectiveDryRun
+      ? 0
+      : getGenerationCost(outputType, {
+          isCouplesMode: couplesActive,
+          couplesExtraCredits: extraCouplesCredits,
+        });
     const available = profile?.credits ?? 0;
-    if (available < cost) {
+    if (!effectiveDryRun && available < cost) {
+      const surchargeNote =
+        couplesActive && extraCouplesCredits > 0
+          ? ` (includes +${extraCouplesCredits} credits for Couples Mode)`
+          : "";
       setFormError(
-        `You need ${cost} credits for this format, but your balance is ${available}.`
+        `This format costs ${cost} credits${surchargeNote}, and you have ${available}.`
       );
       return;
     }
@@ -593,6 +614,9 @@ export function StudioClient() {
       ) {
         body.append("selectedFaceIds", JSON.stringify(selectedFaceIds));
       }
+      if (effectiveDryRun) {
+        body.append("dryRun", "true");
+      }
       body.append(
         "characterSlot",
         !duoCapable
@@ -617,7 +641,7 @@ export function StudioClient() {
 
       if (!response.ok || !payload?.jobId) {
         const msg =
-          payload?.error ?? "Unable to start generation. Please try again.";
+          payload?.error ?? "We couldn't start your creation. Please try again.";
         setFormError(msg);
         failLaunchOverlay(msg);
         return;
@@ -627,7 +651,7 @@ export function StudioClient() {
       setActiveJobId(payload.jobId);
       attachLaunchedJob(payload.jobId);
     } catch {
-      const msg = "Network error while dispatching your job. Please retry.";
+      const msg = "Network error. Please try again.";
       setFormError(msg);
       failLaunchOverlay(msg);
     } finally {
@@ -635,10 +659,6 @@ export function StudioClient() {
     }
   }
 
-  const requiredCredits = getGenerationCost(outputType);
-  const currentCredits = profile?.credits ?? 0;
-  const remainingCredits = currentCredits - requiredCredits;
-  const hasEnoughCredits = currentCredits >= requiredCredits;
   const selectedTemplate =
     getLiveTemplateById(templateId) ?? liveTemplates[0];
   const placementConfig = getTemplatePlacementConfig(selectedTemplate);
@@ -655,7 +675,19 @@ export function StudioClient() {
     (effectivePlacementAction !== "replace" ||
       !hasDetectedFaces ||
       detectedFaces.length >= 2);
+  const effectiveDryRun = isAdmin && dryRun;
   const isCouplesMode = isDuoCapable && characterSlot === "duo_both";
+  const activeCouplesSurcharge = isCouplesMode ? extraCouplesCredits : 0;
+  const baseFormatCredits = getGenerationCost(outputType);
+  const requiredCredits = effectiveDryRun
+    ? 0
+    : getGenerationCost(outputType, {
+        isCouplesMode,
+        couplesExtraCredits: extraCouplesCredits,
+      });
+  const currentCredits = profile?.credits ?? 0;
+  const remainingCredits = currentCredits - requiredCredits;
+  const hasEnoughCredits = effectiveDryRun || currentCredits >= requiredCredits;
   const selectionModeKey: "solo" | "duo" = isCouplesMode ? "duo" : "solo";
   const detectedFaceIdSet = new Set(detectedFaces.map((face) => face.faceId));
   const selectedFaceIds: string[] =
@@ -686,35 +718,25 @@ export function StudioClient() {
   const selectedSlotLabel =
     effectivePlacementAction === "replace" && hasDetectedFaces
       ? isCouplesMode
-        ? "Couples Mode (2 Faces)"
-        : "Solo (1 Face)"
+        ? "Couples (2 faces)"
+        : "Solo (1 face)"
       : (activeSlotOptions.find((opt) => opt.value === effectiveCharacterSlot)
-          ?.label ?? "Auto-Detect");
+          ?.label ?? "Auto");
   const selectedTemplateAsset = getTemplateAssetForTemplate(selectedTemplate);
   const activeJobTemplate =
     getLiveTemplateById(activeJob?.templateId ?? templateId) ??
     liveTemplates[0];
 
   if (authLoading) {
-    return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="space-y-6">
-          <div className="h-10 w-64 animate-pulse rounded-xl bg-white/10" />
-          <div className="grid gap-6 lg:grid-cols-12">
-            <div className="h-96 animate-pulse rounded-2xl border border-white/10 bg-surface lg:col-span-8" />
-            <div className="h-96 animate-pulse rounded-2xl border border-white/10 bg-surface lg:col-span-4" />
-          </div>
-        </div>
-      </div>
-    );
+    return <StudioSkeleton />;
   }
 
   if (!user) {
     return (
       <AuthGate
-        eyebrow="Authentication Required"
-        title="ENTER THE ERA V TRIBUTE STUDIO"
-        description="Sign in to access the Mission Briefing console, select from 6 West Coast Era V Farewell scenes, and monitor live 1080p renders."
+        eyebrow="Sign in required"
+        title="WELCOME TO THE STUDIO"
+        description="Sign in to pick a scene, upload your selfie and follow your creation."
         loginLabel="Log in to Studio"
       />
     );
@@ -726,13 +748,12 @@ export function StudioClient() {
       <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
-            <span className="hud-live-dot h-2 w-2 rounded-full bg-primary" />
             <p className="font-mono text-xs font-semibold tracking-[0.18em] text-primary uppercase">
-              Mission Briefing // West Coast Heist — Era V Farewell
+              Era V Studio
             </p>
           </div>
           <h1 className="font-display mt-1.5 text-4xl tracking-wide text-foreground sm:text-5xl">
-            TRIBUTE CREATION STUDIO
+            YOUR STUDIO
           </h1>
         </div>
 
@@ -747,7 +768,7 @@ export function StudioClient() {
             size="sm"
             className="rounded-xl px-4 font-mono font-semibold hover:border-primary-soft/40"
           >
-            + Top Up
+            + Add credits
           </ButtonLink>
         </div>
       </div>
@@ -771,8 +792,13 @@ export function StudioClient() {
                   <Badge variant="neutral" size="sm" className="font-semibold">
                     {GENERATION_COSTS[activeJob.outputType].durationBadge}
                   </Badge>
+                  {activeJob.dryRun ? (
+                    <Badge variant="secondary" size="sm" className="font-mono">
+                      DRY RUN
+                    </Badge>
+                  ) : null}
                   <span className="font-mono text-[10px] text-muted">
-                    JOB_ID: {activeJob.id.slice(0, 8).toUpperCase()}
+                    JOB: {activeJob.id.slice(0, 8).toUpperCase()}
                   </span>
                 </div>
                 <h2 className="text-lg font-bold text-foreground">
@@ -795,7 +821,7 @@ export function StudioClient() {
                     className="font-mono font-semibold text-muted-soft"
                   >
                     <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>New Mission</span>
+                    <span>Start new</span>
                   </Button>
                 ) : null}
               </div>
@@ -879,8 +905,8 @@ export function StudioClient() {
                     </p>
                     {activeJob.refunded ? (
                       <p className="font-mono text-xs text-success-light">
-                        REFUNDED: +{activeJob.creditsCharged} CR RESTORED TO
-                        BALANCE
+                        REFUNDED: +{activeJob.creditsCharged} credits
+                        returned to your balance
                       </p>
                     ) : null}
                   </div>
@@ -889,11 +915,143 @@ export function StudioClient() {
             )}
 
             {/* Completed Preview */}
-            {activeJob.status === "completed" &&
+            {activeJob.status === "completed" && activeJob.dryRun ? (
+              <div className="mt-6 space-y-4 border-t border-white/10 pt-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge variant="secondary" size="xs" className="font-mono">
+                        PROMPT DRY RUN RESULT
+                      </Badge>
+                      {activeJob.dryRunResult ? (
+                        <span className="font-mono text-[11px] text-muted-soft">
+                          Model: {activeJob.dryRunResult.selectedImageModel} • Slot:{" "}
+                          {activeJob.dryRunResult.resolvedSlot}
+                        </span>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-muted">
+                      {activeJob.warningMessage ||
+                        "Stopped early. No credits spent on image or video."}
+                    </p>
+                  </div>
+                  <ButtonLink
+                    href="/admin/jobs"
+                    variant="secondary"
+                    size="xs"
+                    className="rounded-lg font-mono"
+                  >
+                    <Bug className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>View details in Admin</span>
+                  </ButtonLink>
+                </div>
+
+                {activeJob.dryRunResult?.adaptedPrompts.length ? (
+                  <div className="space-y-3">
+                    {activeJob.dryRunResult.adaptedPrompts.map((promptText, idx) => {
+                      const copyKey = `prompt-${idx}`;
+                      const isCopied = copiedDryRunKey === copyKey;
+                      return (
+                        <div
+                          key={copyKey}
+                          className="space-y-2 rounded-xl border border-white/10 bg-black/50 p-3.5"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-[11px] font-semibold text-primary-light uppercase">
+                              Prompt #{idx + 1}
+                            </span>
+                            <Button
+                              variant="secondary"
+                              size="xs"
+                              onClick={() => {
+                                void navigator.clipboard
+                                  ?.writeText(promptText)
+                                  .then(() => {
+                                    setCopiedDryRunKey(copyKey);
+                                    setTimeout(() => {
+                                      setCopiedDryRunKey((prev) =>
+                                        prev === copyKey ? null : prev
+                                      );
+                                    }, 2000);
+                                  });
+                              }}
+                              className="font-mono"
+                            >
+                              {isCopied ? (
+                                <>
+                                  <Check className="h-3 w-3 text-success-light" aria-hidden="true" />
+                                  <span>Copied</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="h-3 w-3" aria-hidden="true" />
+                                  <span>Copy</span>
+                                </>
+                              )}
+                            </Button>
+                          </div>
+                          <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
+                            {promptText}
+                          </pre>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
+
+                {activeJob.dryRunResult?.klingPrompt ? (
+                  <div className="space-y-2 rounded-xl border border-white/10 bg-black/50 p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-[11px] font-semibold text-secondary-light uppercase">
+                        Video Motion Prompt (Kling)
+                      </span>
+                      <Button
+                        variant="secondary"
+                        size="xs"
+                        onClick={() => {
+                          const kp = activeJob.dryRunResult?.klingPrompt;
+                          if (!kp) return;
+                          void navigator.clipboard?.writeText(kp).then(() => {
+                            setCopiedDryRunKey("kling");
+                            setTimeout(() => {
+                              setCopiedDryRunKey((prev) =>
+                                prev === "kling" ? null : prev
+                              );
+                            }, 2000);
+                          });
+                        }}
+                        className="font-mono"
+                      >
+                        {copiedDryRunKey === "kling" ? (
+                          <>
+                            <Check className="h-3 w-3 text-success-light" aria-hidden="true" />
+                            <span>Copied</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="h-3 w-3" aria-hidden="true" />
+                            <span>Copy</span>
+                          </>
+                        )}
+                      </Button>
+                    </div>
+                    <pre className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-foreground">
+                      {activeJob.dryRunResult.klingPrompt}
+                    </pre>
+                  </div>
+                ) : null}
+              </div>
+            ) : activeJob.status === "completed" &&
             activeJob.outputUrls.length > 0 ? (
               <div className="mt-6 border-t border-white/10 pt-5">
                 {activeJob.outputType === "selfie_pack" ? (
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+                  <div
+                    className={`grid grid-cols-2 gap-3 ${
+                      activeJob.outputUrls.length > 3
+                        ? "sm:grid-cols-5"
+                        : "sm:grid-cols-3"
+                    }`}
+                  >
                     {activeJob.outputUrls.map((url, idx) => (
                       <a
                         key={url}
@@ -924,12 +1082,11 @@ export function StudioClient() {
                     </div>
                     <div className="space-y-3 md:col-span-7">
                       <h3 className="text-base font-bold text-foreground">
-                        Your 1080p Tribute Clip is Ready
+                        Your 1080p video is ready
                       </h3>
                       <p className="text-xs leading-relaxed text-muted-soft">
-                        Download your fast-start MP4 directly or open your Media
-                        Vault to share and preview past missions. Stored
-                        securely for 14 days.
+                        Download your MP4 or open your vault to find it later.
+                        Files are kept for 14 days.
                       </p>
                       <div className="flex flex-wrap gap-3 pt-1">
                         <Button
@@ -961,7 +1118,7 @@ export function StudioClient() {
                           size="sm"
                           className="rounded-xl px-4 font-semibold"
                         >
-                          Open Media Vault
+                          Open My Vault
                         </ButtonLink>
                       </div>
                     </div>
@@ -1022,7 +1179,7 @@ export function StudioClient() {
                       size="sm"
                       className="rounded-xl px-4 shadow-none"
                     >
-                      Inspect All in Media Vault
+                      Open My Vault
                     </ButtonLink>
                   </div>
                 ) : null}
@@ -1058,7 +1215,7 @@ export function StudioClient() {
                   </Badge>
                 </div>
                 <h2 className="text-lg font-bold text-foreground">
-                  Uploading Portrait &amp; Queuing Mission...
+                  Uploading your selfie...
                 </h2>
               </div>
               <span className="inline-flex items-center gap-2 font-mono text-sm font-bold text-primary-light">
@@ -1066,13 +1223,13 @@ export function StudioClient() {
                   className="h-4 w-4 animate-spin"
                   aria-hidden="true"
                 />
-                <span>QUEUING</span>
+                <span>STARTING</span>
               </span>
             </div>
             <div className="relative mt-4 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
               <div className="bg-brand-gradient-rich h-full w-1/3 animate-pulse rounded-full" />
               <progress
-                aria-label="Launching mission"
+                aria-label="Starting your creation"
                 className="visually-hidden"
               />
             </div>
@@ -1083,7 +1240,7 @@ export function StudioClient() {
       {/* Briefing Step Stepper Bar */}
       <nav
         id="studio-step-nav"
-        aria-label="Studio mission steps"
+        aria-label="Studio steps"
         className="mb-6 scroll-mt-20"
       >
         <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4">
@@ -1147,10 +1304,10 @@ export function StudioClient() {
                   <div className="mb-5 flex items-center justify-between gap-4">
                     <div>
                       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">
-                        Phase 01 // Select World
+                        Step 1 of 4
                       </p>
                       <h2 className="text-xl font-bold text-foreground">
-                        Choose Your Tribute World
+                        Choose your world
                       </h2>
                     </div>
                     <Compass
@@ -1223,7 +1380,7 @@ export function StudioClient() {
                                 onClick={() => goToStep(2)}
                                 className="shadow-none"
                               >
-                                <span>Active World — Pick Scene</span>
+                                <span>Pick a Scene</span>
                                 <ArrowRight
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
@@ -1274,20 +1431,20 @@ export function StudioClient() {
                   <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">
-                        Phase 02 // Character &amp; Scene Select
+                        Step 2 of 4
                       </p>
                       <h2 className="text-xl font-bold text-foreground">
-                        Choose Your Era V Farewell Scene
+                        Pick a scene
                       </h2>
                     </div>
                     <Badge variant="neutral" size="sm">
-                      {liveTemplates.length} SCENES LIVE
+                      {liveTemplates.length} SCENES
                     </Badge>
                   </div>
 
                   <div
                     role="radiogroup"
-                    aria-label="Era V Farewell tribute scene"
+                    aria-label="Scene"
                     className="grid gap-4 sm:grid-cols-2"
                   >
                     {liveTemplates.map((tpl, idx) => {
@@ -1363,7 +1520,7 @@ export function StudioClient() {
                     })}
                   </div>
 
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
+                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 gap-2">
                     <Button
                       variant="secondary"
                       size="xs"
@@ -1377,9 +1534,9 @@ export function StudioClient() {
                       variant="primary"
                       size="sm"
                       onClick={() => goToStep(3)}
-                      className="px-5 py-2.5 shadow-none"
+                      className="px-5 py-2 shadow-none"
                     >
-                      <span>Next: Upload Selfie</span>
+                      <span>Add selfie</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </div>
@@ -1399,12 +1556,12 @@ export function StudioClient() {
                   <div className="mb-5 flex items-center justify-between gap-4">
                     <div>
                       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">
-                        Phase 03 // Subject Calibration
+                        Step 3 of 4
                       </p>
                       <h2 className="text-xl font-bold text-foreground">
                         {isCouplesMode
-                          ? "Upload Two Reference Selfies"
-                          : "Upload Your Reference Selfie"}
+                          ? "Upload your two selfies"
+                          : "Upload your selfie"}
                       </h2>
                     </div>
                     {(isCouplesMode ? Boolean(selectedFile || selectedFile2) : Boolean(selectedFile)) ? (
@@ -1424,30 +1581,30 @@ export function StudioClient() {
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
                           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Scene Integration Mode</span>
+                          <span>Add or replace</span>
                         </span>
                         <span className="font-mono text-[10px] text-muted">
-                          ADD OR REPLACE
+                          CHOOSE ONE
                         </span>
                       </div>
                       <div
                         role="radiogroup"
-                        aria-label="Character placement mode"
+                        aria-label="Placement"
                         className="grid gap-2.5 sm:grid-cols-2"
                       >
                         {(
                           [
                             {
                               value: "add" as const,
-                              title: "Join Scene (Add Me)",
+                              title: "Join the scene",
                               desc: isCouplesMode
-                                ? "Keep all original characters and add both of you (one on each side)"
-                                : "Keep every original character and add you alongside them",
+                                ? "Keep the original characters and add both of you, one on each side"
+                                : "Keep the original characters and add yourself next to them",
                             },
                             {
                               value: "replace" as const,
-                              title: "Replace Character",
-                              desc: "Swap your likeness onto an existing lead character in the scene",
+                              title: "Replace a character",
+                              desc: "Put your face on one of the characters in the scene",
                             },
                           ] as const
                         ).map((modeOpt) => {
@@ -1502,15 +1659,15 @@ export function StudioClient() {
                           aria-hidden="true"
                         />
                         <span>
-                          <strong>Join Crew Mode:</strong> Every original
-                          character stays in the photo while{" "}
+                          <strong>Join the crew:</strong> The original
+                          characters stay in the photo and{" "}
                           {isCouplesMode
                             ? "both of you are added on each side."
-                            : "you are added alongside them."}
+                            : "you are added next to them."}
                         </span>
                       </div>
                       <Badge variant="primary-outline" size="xs">
-                        ADDITION
+                        ADD YOU
                       </Badge>
                     </div>
                   ) : null}
@@ -1525,26 +1682,29 @@ export function StudioClient() {
                                 className="h-3.5 w-3.5"
                                 aria-hidden="true"
                               />
-                              <span>Party Size (Solo vs. Couples)</span>
+                              <span>Solo or couples</span>
                             </span>
                             <span className="font-mono text-[10px] text-muted">
-                              {detectedFaces.length} FACES DETECTED
+                              {detectedFaces.length} FACES FOUND
                             </span>
                           </div>
                           <div
                             role="radiogroup"
-                            aria-label="Replacement party size"
+                            aria-label="Solo or couples"
                             className="flex flex-wrap gap-2"
                           >
                             {(
                               [
                                 {
                                   value: "auto" as const,
-                                  label: "Solo — Replace 1 Face",
+                                  label: "Solo (1 face)",
                                 },
                                 {
                                   value: "duo_both" as const,
-                                  label: "Couples Mode — Replace 2 Faces (2 Photos)",
+                                  label:
+                                    extraCouplesCredits > 0
+                                      ? `Couples Mode (2 photos, +${extraCouplesCredits} CR)`
+                                      : "Couples Mode (2 photos)",
                                 },
                               ] as const
                             ).map((option) => {
@@ -1601,19 +1761,19 @@ export function StudioClient() {
                           <Users className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>
                             {effectivePlacementAction === "add"
-                              ? "Party Size (Solo vs. Couples)"
-                              : "Character Role Assignment"}
+                              ? "Solo or couples"
+                              : "Who goes where"}
                           </span>
                         </span>
                         <span className="font-mono text-[10px] text-muted">
                           {effectivePlacementAction === "add"
-                            ? "SOLO OR FLANKING DUO"
-                            : "DUO-CAPABLE SCENE"}
+                            ? "SOLO OR COUPLES"
+                            : "COUPLES SCENE"}
                         </span>
                       </div>
                       <div
                         role="radiogroup"
-                        aria-label="Character slot assignment"
+                        aria-label="Who goes where"
                         className="flex flex-wrap gap-2"
                       >
                         {activeSlotOptions.map((option) => {
@@ -1632,7 +1792,10 @@ export function StudioClient() {
                                   : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
                               }`}
                             >
-                              {option.label}
+                              {option.value === "duo_both" &&
+                              extraCouplesCredits > 0
+                                ? `${option.label} (+${extraCouplesCredits} CR)`
+                                : option.label}
                             </button>
                           );
                         })}
@@ -1681,15 +1844,15 @@ export function StudioClient() {
                           {isCouplesMode ? (
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-primary uppercase">
                               {effectivePlacementAction === "add"
-                                ? "Subject 01 // Added Left Side"
+                                ? "Added on the left"
                                 : selectedFaceLabels[0]
-                                  ? `Subject 01 // ${selectedFaceLabels[0]}`
-                                  : "Subject 01 // Primary Lead"}
+                                  ? `Selfie 1: ${selectedFaceLabels[0]}`
+                                  : "Main subject"}
                             </p>
                           ) : effectivePlacementAction === "replace" &&
                             selectedFaceLabels[0] ? (
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-primary uppercase">
-                              Target // {selectedFaceLabels[0]}
+                              Replacing: {selectedFaceLabels[0]}
                             </p>
                           ) : null}
                           <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-primary-soft/40 bg-black shadow-lg">
@@ -1718,12 +1881,12 @@ export function StudioClient() {
                               ref={fileInputRef}
                               type="file"
                               accept="image/*"
-                              aria-label="Replace reference selfie portrait"
+                              aria-label="Replace your selfie"
                               onChange={handleFileChange}
                               className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                             />
                             <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Replace Portrait</span>
+                            <span>Replace photo</span>
                           </div>
                         </div>
                       ) : (
@@ -1734,8 +1897,8 @@ export function StudioClient() {
                             accept="image/*"
                             aria-label={
                               isCouplesMode
-                                ? "Upload Subject 01 selfie portrait"
-                                : "Upload reference selfie portrait"
+                                ? "Upload your first selfie"
+                                : "Upload your selfie"
                             }
                             onChange={handleFileChange}
                             className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
@@ -1746,11 +1909,11 @@ export function StudioClient() {
                           <div className="space-y-1">
                             <p className="text-sm font-bold text-foreground">
                               {isCouplesMode
-                                ? "Subject 01 — Drop selfie or tap to browse"
+                                ? "Drop your selfie or tap to browse"
                                 : "Drop your selfie here or tap to browse"}
                             </p>
                             <p className="font-mono text-xs text-muted">
-                              JPEG, PNG, OR WEBP • MAX 10 MB • AUTO-PURGED IN 24H
+                              JPEG, PNG OR WEBP, MAX 10 MB, DELETED AFTER 24H
                             </p>
                           </div>
                         </div>
@@ -1792,10 +1955,10 @@ export function StudioClient() {
                           <div className="space-y-4">
                             <p className="font-mono text-[10px] font-semibold tracking-widest text-secondary-light uppercase">
                               {effectivePlacementAction === "add"
-                                ? "Subject 02 // Added Right Side"
+                                ? "Added on the right"
                                 : selectedFaceLabels[1]
-                                  ? `Subject 02 // ${selectedFaceLabels[1]}`
-                                  : "Subject 02 // Partner Lead"}
+                                  ? `Selfie 2: ${selectedFaceLabels[1]}`
+                                  : "Partner"}
                             </p>
                             <div className="mx-auto max-w-[240px] overflow-hidden rounded-xl border border-secondary-soft/40 bg-black shadow-lg">
                               <img
@@ -1824,7 +1987,7 @@ export function StudioClient() {
                                   ref={fileInput2Ref}
                                   type="file"
                                   accept="image/*"
-                                  aria-label="Replace Subject 02 selfie portrait"
+                                  aria-label="Replace partner selfie"
                                   onChange={handleFile2Change}
                                   className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                                 />
@@ -1853,7 +2016,7 @@ export function StudioClient() {
                               ref={fileInput2Ref}
                               type="file"
                               accept="image/*"
-                              aria-label="Upload Subject 02 partner selfie portrait"
+                              aria-label="Upload partner selfie"
                               onChange={handleFile2Change}
                               className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                             />
@@ -1862,10 +2025,10 @@ export function StudioClient() {
                             </span>
                             <div className="space-y-1">
                               <p className="text-sm font-bold text-foreground">
-                                Subject 02 — Drop partner selfie or tap
+                                Drop partner selfie or tap
                               </p>
                               <p className="font-mono text-xs text-muted">
-                                JPEG, PNG, OR WEBP • MAX 10 MB • COUPLES MODE
+                                JPEG, PNG OR WEBP, MAX 10 MB
                               </p>
                             </div>
                           </div>
@@ -1886,7 +2049,7 @@ export function StudioClient() {
                   {/* Face-Framing Tips */}
                   <div className="mt-5 rounded-xl border border-white/10 bg-background/70 p-4">
                     <p className="mb-2.5 font-mono text-xs font-semibold tracking-wider text-primary-light uppercase">
-                      Identity Lock Guidelines
+                      Photo tips
                     </p>
                     <ul className="grid gap-2 text-xs text-muted-soft sm:grid-cols-2">
                       {FACE_TIPS.map((tip) => (
@@ -1901,7 +2064,7 @@ export function StudioClient() {
                     </ul>
                   </div>
 
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
+                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 gap-2">
                     <Button
                       variant="secondary"
                       size="xs"
@@ -1915,9 +2078,9 @@ export function StudioClient() {
                       variant="primary"
                       size="sm"
                       onClick={() => goToStep(4)}
-                      className="px-5 py-2.5 shadow-none"
+                      className="px-5 py-2 shadow-none"
                     >
-                      <span>Next: Format &amp; Duration</span>
+                      <span>Choose format</span>
                       <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </Button>
                   </div>
@@ -1937,10 +2100,10 @@ export function StudioClient() {
                   <div className="mb-5 flex items-center justify-between gap-4">
                     <div>
                       <p className="font-mono text-[11px] tracking-widest text-primary uppercase">
-                        Phase 04 // Export Specification
+                        Step 4 of 4
                       </p>
                       <h2 className="text-xl font-bold text-foreground">
-                        Choose Format &amp; Video Duration
+                        Choose your format
                       </h2>
                     </div>
                     <SlidersHorizontal
@@ -1949,14 +2112,34 @@ export function StudioClient() {
                     />
                   </div>
 
+                  {activeCouplesSurcharge > 0 ? (
+                    <div className="mb-4 flex items-center gap-2 rounded-xl border border-primary-soft/30 bg-primary/10 px-3.5 py-2.5 text-xs text-primary-pale">
+                      <Users
+                        className="h-4 w-4 shrink-0 text-primary"
+                        aria-hidden="true"
+                      />
+                      <span>
+                        Couples Mode is on. The totals below include
+                        +{activeCouplesSurcharge} CR for two people.
+                      </span>
+                    </div>
+                  ) : null}
+
                   <div
                     role="radiogroup"
-                    aria-label="Output format"
+                    aria-label="Format"
                     className="space-y-3"
                   >
                     {OUTPUT_OPTIONS.map((option) => {
                       const selected = outputType === option.type;
                       const isPack = option.type === "selfie_pack";
+                      const optionTotalCredits = getGenerationCost(
+                        option.type,
+                        {
+                          isCouplesMode,
+                          couplesExtraCredits: extraCouplesCredits,
+                        }
+                      );
 
                       return (
                         <label
@@ -2015,14 +2198,21 @@ export function StudioClient() {
                             </div>
                           </div>
 
-                          <Badge
-                            variant="primary-outline"
-                            size="md"
-                            rounded="md"
-                            className="shrink-0"
-                          >
-                            {option.credits} CR
-                          </Badge>
+                          <div className="flex shrink-0 flex-col items-end gap-1">
+                            <Badge
+                              variant="primary-outline"
+                              size="md"
+                              rounded="md"
+                              className="shrink-0"
+                            >
+                              {optionTotalCredits} CR
+                            </Badge>
+                            {activeCouplesSurcharge > 0 ? (
+                              <span className="font-mono text-[10px] text-muted">
+                                {option.credits} + {activeCouplesSurcharge} CR couples
+                              </span>
+                            ) : null}
+                          </div>
                         </label>
                       );
                     })}
@@ -2038,9 +2228,9 @@ export function StudioClient() {
                       <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                       <span>Upload</span>
                     </Button>
-                    <span className="font-mono text-xs text-muted">
-                      Launch via Mission Loadout →
-                    </span>
+                    {/* <span className="font-mono text-xs text-muted">
+                      Launch from the summary →
+                    </span> */}
                   </div>
                 </Card>
               </motion.section>
@@ -2056,10 +2246,10 @@ export function StudioClient() {
         >
           <div className="flex items-center justify-between border-b border-white/10 pb-3">
             <span className="font-mono text-xs font-bold tracking-widest text-primary uppercase">
-              Mission Loadout
+              Your order
             </span>
             <span className="font-mono text-[10px] text-muted">
-              CH. V // READY
+              CH. V
             </span>
           </div>
 
@@ -2085,7 +2275,7 @@ export function StudioClient() {
                 onClick={() => goToStep(2)}
                 className="font-mono text-[10px] text-primary-light underline underline-offset-2 hover:text-primary-pale"
               >
-                Change Scene
+                Change scene
               </button>
             </div>
           </div>
@@ -2093,12 +2283,12 @@ export function StudioClient() {
           {/* Selfie Status */}
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
             <span className="text-muted">
-              {isCouplesMode ? "Reference Portraits" : "Reference Portrait"}
+              {isCouplesMode ? "Your selfies" : "Your selfie"}
             </span>
             {allUploadsReady ? (
               <span className="inline-flex items-center gap-1 font-mono font-semibold text-success-light">
                 <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                {isCouplesMode ? "2/2 LOCKED" : "LOCKED"}
+                {isCouplesMode ? "2/2 ADDED" : "ADDED"}
               </span>
             ) : (
               <button
@@ -2107,23 +2297,23 @@ export function StudioClient() {
                 className="font-mono font-semibold text-primary-light hover:underline"
               >
                 {selectedFile && isCouplesMode
-                  ? "2ND PHOTO REQUIRED"
-                  : "UPLOAD REQUIRED"}
+                  ? "ADD 2ND PHOTO"
+                  : "ADD PHOTO"}
               </button>
             )}
           </div>
 
           {placementConfig.support !== "replace" ? (
             <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
-              <span className="text-muted">Scene Mode</span>
+              <span className="text-muted">Scene mode</span>
               <button
                 type="button"
                 onClick={() => goToStep(3)}
                 className="font-mono font-semibold text-primary-light hover:underline"
               >
                 {effectivePlacementAction === "add"
-                  ? "JOIN CREW (ADD)"
-                  : "REPLACE LEAD"}
+                  ? "JOIN THE CREW"
+                  : "REPLACE A CHARACTER"}
               </button>
             </div>
           ) : null}
@@ -2133,8 +2323,8 @@ export function StudioClient() {
             <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
               <span className="shrink-0 text-muted">
                 {effectivePlacementAction === "replace" && hasDetectedFaces
-                  ? "Target Faces"
-                  : "Character Slot"}
+                  ? "Faces to replace"
+                  : "Who goes where"}
               </span>
               <button
                 type="button"
@@ -2151,7 +2341,7 @@ export function StudioClient() {
 
           {/* Format Summary */}
           <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
-            <span className="text-muted">Output Format</span>
+            <span className="text-muted">Format</span>
             <button
               type="button"
               onClick={() => goToStep(4)}
@@ -2162,20 +2352,72 @@ export function StudioClient() {
             </button>
           </div>
 
+          {/* Admin Dry Run Toggle */}
+          {isAdmin ? (
+            <label className="flex cursor-pointer items-start justify-between gap-3 rounded-xl border border-secondary-soft/30 bg-secondary/10 px-3.5 py-3 text-xs">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-1.5 font-mono font-bold text-secondary-light uppercase">
+                  <Bug className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>Prompt Dry Run (Admin)</span>
+                </div>
+                <p className="text-[11px] leading-snug text-muted-soft">
+                  Admin only: runs the prompt step, costs 0 CR, no image or video
+                </p>
+              </div>
+              <input
+                type="checkbox"
+                checked={dryRun}
+                onChange={(e) => setDryRun(e.target.checked)}
+                aria-label="Prompt Dry Run (Admin)"
+                className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
+              />
+            </label>
+          ) : null}
+
           {/* Credit Telemetry */}
           <div className="space-y-2 border-t border-white/10 pt-4 text-xs">
             <div className="flex items-center justify-between text-muted">
-              <span>Current Balance</span>
+              <span>Your balance</span>
               <span className="font-mono font-semibold text-foreground">
                 {currentCredits} CR
               </span>
             </div>
-            <div className="flex items-center justify-between text-muted">
-              <span>Mission Cost</span>
-              <span className="font-mono font-semibold text-primary-light">
-                -{requiredCredits} CR
-              </span>
-            </div>
+            {effectiveDryRun ? (
+              <div className="flex items-center justify-between text-muted">
+                <span>Cost (Dry Run)</span>
+                <span className="font-mono font-semibold text-secondary-light">
+                  0 CR
+                </span>
+              </div>
+            ) : activeCouplesSurcharge > 0 ? (
+              <>
+                <div className="flex items-center justify-between text-muted">
+                  <span>Format</span>
+                  <span className="font-mono font-semibold text-foreground">
+                    -{baseFormatCredits} CR
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <span>Couples Mode (2 people)</span>
+                  <span className="font-mono font-semibold text-secondary-light">
+                    -{activeCouplesSurcharge} CR
+                  </span>
+                </div>
+                <div className="flex items-center justify-between text-muted">
+                  <span>Total</span>
+                  <span className="font-mono font-semibold text-primary-light">
+                    -{requiredCredits} CR
+                  </span>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center justify-between text-muted">
+                <span>Cost</span>
+                <span className="font-mono font-semibold text-primary-light">
+                  -{requiredCredits} CR
+                </span>
+              </div>
+            )}
             <div className="flex items-center justify-between border-t border-white/10 pt-2 text-sm font-bold text-foreground">
               <span>Remaining</span>
               <span
@@ -2185,7 +2427,7 @@ export function StudioClient() {
                     : "text-secondary-soft"
                 }`}
               >
-                {hasEnoughCredits ? `${remainingCredits} CR` : "INSUFFICIENT"}
+                {hasEnoughCredits ? `${remainingCredits} CR` : "NOT ENOUGH CREDITS"}
               </span>
             </div>
           </div>
@@ -2211,12 +2453,16 @@ export function StudioClient() {
                       className="h-4 w-4 animate-spin"
                       aria-hidden="true"
                     />
-                    <span>Uploading &amp; Queuing...</span>
+                    <span>Uploading...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4" aria-hidden="true" />
-                    <span>Launch Mission ({requiredCredits} CR)</span>
+                    <span>
+                      {effectiveDryRun
+                        ? "Launch Dry Run (0 CR)"
+                        : `Create (${requiredCredits} CR)`}
+                    </span>
                   </>
                 )}
               </Button>
@@ -2229,7 +2475,7 @@ export function StudioClient() {
                 className="shadow-none"
               >
                 <Coins className="h-4 w-4" aria-hidden="true" />
-                <span>Buy Credits ({requiredCredits} CR Needed)</span>
+                <span>Buy credits ({requiredCredits} CR needed)</span>
               </ButtonLink>
             )}
 
@@ -2238,7 +2484,7 @@ export function StudioClient() {
                 className="h-3.5 w-3.5 text-primary"
                 aria-hidden="true"
               />
-              <span>Auto-refunded if any render step fails.</span>
+              <span>Refunded automatically if something goes wrong.</span>
             </p>
           </div>
         </Card>

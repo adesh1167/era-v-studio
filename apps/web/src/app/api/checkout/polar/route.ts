@@ -14,11 +14,11 @@ export async function POST(req: NextRequest) {
   try {
     decoded = await verifyBearerToken(req.headers.get("authorization"));
   } catch {
-    return NextResponse.json({ error: "Invalid or expired session token." }, { status: 401 });
+    return NextResponse.json({ error: "Your session expired. Please sign in again." }, { status: 401 });
   }
 
   if (!decoded) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
   }
 
   let body: { packId?: unknown };
@@ -30,14 +30,14 @@ export async function POST(req: NextRequest) {
 
   const pack = getCreditPackById(String(body.packId ?? ""));
   if (!pack) {
-    return NextResponse.json({ error: "Invalid credit pack selected." }, { status: 400 });
+    return NextResponse.json({ error: "Please pick a credit pack." }, { status: 400 });
   }
 
   const accessToken = process.env.POLAR_ACCESS_TOKEN?.trim();
   const productId = getPolarProductIdForPack(pack.id);
   if (!accessToken || !productId) {
     return NextResponse.json(
-      { error: "Polar.sh checkout is not configured yet for this pack." },
+      { error: "This pack is not available right now. Please try again later." },
       { status: 503 }
     );
   }
@@ -83,7 +83,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Polar checkout creation failed:", error);
     return NextResponse.json(
-      { error: "Unable to start Polar checkout. Please try again." },
+      { error: "We could not start checkout. Please try again." },
       { status: 502 }
     );
   }

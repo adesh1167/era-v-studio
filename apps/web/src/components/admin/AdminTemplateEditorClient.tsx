@@ -2,7 +2,7 @@
 
 /* eslint-disable @next/next/no-img-element */
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -44,6 +44,79 @@ import { FaceTargetPicker } from "@/components/FaceTargetPicker";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { getTemplateAssetForTemplate } from "@/lib/assets";
+
+type StagedRole = "base" | "destination";
+
+interface StagedMediaEntry {
+  key: string;
+  previewUrl: string;
+  stagedAt: number;
+}
+
+type StagedMediaMap = Partial<Record<StagedRole, StagedMediaEntry>>;
+
+const STAGED_MEDIA_TTL_MS = 24 * 60 * 60 * 1000;
+
+function getStagedStorageKey(templateId: string): string {
+  return `admin-template-staged:${templateId}`;
+}
+
+function readStoredStagedMedia(templateId: string): StagedMediaMap {
+  if (typeof window === "undefined" || !templateId) return {};
+  try {
+    const raw = window.localStorage.getItem(getStagedStorageKey(templateId));
+    if (!raw) return {};
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const now = Date.now();
+    const result: StagedMediaMap = {};
+    for (const role of ["base", "destination"] as const) {
+      const entry = parsed[role] as Partial<StagedMediaEntry> | undefined;
+      if (
+        entry &&
+        typeof entry.key === "string" &&
+        typeof entry.previewUrl === "string" &&
+        /^https?:\/\//.test(entry.previewUrl) &&
+        typeof entry.stagedAt === "number" &&
+        now - entry.stagedAt < STAGED_MEDIA_TTL_MS
+      ) {
+        result[role] = {
+          key: entry.key,
+          previewUrl: entry.previewUrl,
+          stagedAt: entry.stagedAt,
+        };
+      }
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function writeStoredStagedMedia(
+  templateId: string,
+  next: StagedMediaMap
+): void {
+  if (typeof window === "undefined" || !templateId) return;
+  try {
+    const persistable: StagedMediaMap = {};
+    for (const role of ["base", "destination"] as const) {
+      const entry = next[role];
+      if (entry && /^https?:\/\//.test(entry.previewUrl)) {
+        persistable[role] = entry;
+      }
+    }
+    if (Object.keys(persistable).length === 0) {
+      window.localStorage.removeItem(getStagedStorageKey(templateId));
+    } else {
+      window.localStorage.setItem(
+        getStagedStorageKey(templateId),
+        JSON.stringify(persistable)
+      );
+    }
+  } catch {
+    // Ignore storage quota or private browsing errors
+  }
+}
 
 export function AdminTemplateEditorClient() {
   const params = useParams<{ id: string }>();
@@ -89,16 +162,35 @@ export function AdminTemplateEditorClient() {
   const [rawAnnotationJson, setRawAnnotationJson] = useState("");
   const [forceOverwriteLocked, setForceOverwriteLocked] = useState(false);
 
-  // Uploads & staging R2 keys for base / destination
+  // Uploads & staging R2 keys + previews for base / destination
   const [uploadingSlot, setUploadingSlot] =
     useState<AdminTemplateUploadSlot | null>(null);
-  const [stagedKeys, setStagedKeys] = useState<{
-    base?: string;
-    destination?: string;
-  }>({});
+  const [stagedMedia, setStagedMedia] = useState<StagedMediaMap>({});
+  const [localUploadPreviews, setLocalUploadPreviews] = useState<
+    Partial<Record<AdminTemplateUploadSlot, string>>
+  >({});
+  const objectUrlsRef = useRef<Set<string>>(new Set());
   const [annotatingRole, setAnnotatingRole] = useState<
     "base" | "destination" | null
   >(null);
+
+  const revokeObjectUrl = useCallback((url: string | undefined) => {
+    if (!url || !url.startsWith("blob:")) return;
+    if (objectUrlsRef.current.has(url)) {
+      URL.revokeObjectURL(url);
+      objectUrlsRef.current.delete(url);
+    }
+  }, []);
+
+  useEffect(() => {
+    const urls = objectUrlsRef.current;
+    return () => {
+      for (const url of urls) {
+        URL.revokeObjectURL(url);
+      }
+      urls.clear();
+    };
+  }, []);
 
   // Save dialog
   const [saveDialogOpen, setSaveDialogOpen] = useState(false);
@@ -171,6 +263,7 @@ export function AdminTemplateEditorClient() {
         );
         if (cancelled) return;
         hydrateFromDetail(res);
+        setStagedMedia(readStoredStagedMedia(templateId));
         setError(null);
       } catch (err) {
         if (cancelled) return;
@@ -218,6 +311,14 @@ export function AdminTemplateEditorClient() {
     file: File | null
   ) => {
     if (!file) return;
+    const localObjectUrl = URL.createObjectURL(file);
+    objectUrlsRef.current.add(localObjectUrl);
+    setLocalUploadPreviews((prev) => {
+      if (prev[slot]) {
+        revokeObjectUrl(prev[slot]);
+      }
+      return { ...prev, [slot]: localObjectUrl };
+    });
     setUploadingSlot(slot);
     setError(null);
     setNotice(null);
@@ -236,16 +337,55 @@ export function AdminTemplateEditorClient() {
       });
 
       if (slot === "base" || slot === "destination") {
-        setStagedKeys((prev) => ({ ...prev, [slot]: res.key }));
+        const hasRemoteUrl = /^https?:\/\//.test(res.publicUrl);
+        const nextPreviewUrl = hasRemoteUrl ? res.publicUrl : localObjectUrl;
+        setStagedMedia((prev) => {
+          const oldUrl = prev[slot]?.previewUrl;
+          if (oldUrl && oldUrl !== nextPreviewUrl) {
+            revokeObjectUrl(oldUrl);
+          }
+          const next: StagedMediaMap = {
+            ...prev,
+            [slot]: {
+              key: res.key,
+              previewUrl: nextPreviewUrl,
+              stagedAt: Date.now(),
+            },
+          };
+          writeStoredStagedMedia(templateId, next);
+          return next;
+        });
+        setLocalUploadPreviews((prev) => {
+          const next = { ...prev };
+          delete next[slot];
+          return next;
+        });
+        if (hasRemoteUrl) {
+          revokeObjectUrl(localObjectUrl);
+        }
         setActiveRole(slot);
         setNotice(
-          `Uploaded ${slot} source to R2 staging (${res.key}). Click "Run Gemini Vision Annotation" to normalize & annotate.`
+          `Uploaded ${slot} source to R2 staging (${res.key}). Preview updated. Click "Run Gemini Vision Annotation (${slot})" to normalize & annotate this uploaded image.`
         );
       } else {
-        setNotice(`Uploaded ${slot} directly to R2 and updated template preview.`);
+        setNotice(
+          `Uploaded ${slot} directly to R2 and updated template preview.`
+        );
         await loadDetail();
+        setLocalUploadPreviews((prev) => {
+          const next = { ...prev };
+          delete next[slot];
+          return next;
+        });
+        revokeObjectUrl(localObjectUrl);
       }
     } catch (err) {
+      setLocalUploadPreviews((prev) => {
+        const next = { ...prev };
+        delete next[slot];
+        return next;
+      });
+      revokeObjectUrl(localObjectUrl);
       setError(
         err instanceof Error ? err.message : "Media upload failed."
       );
@@ -259,7 +399,7 @@ export function AdminTemplateEditorClient() {
     setError(null);
     setNotice(null);
     try {
-      const sourceR2Key = stagedKeys[role];
+      const sourceR2Key = stagedMedia[role]?.key;
       const res = await adminFetch<{
         annotation: TemplateAssetAnnotation;
       }>(`/api/admin/templates/${encodeURIComponent(templateId)}/annotate`, {
@@ -278,7 +418,13 @@ export function AdminTemplateEditorClient() {
       }));
       setActiveRole(role);
       setRawAnnotationJson(JSON.stringify(res.annotation, null, 2));
-      setStagedKeys((prev) => ({ ...prev, [role]: undefined }));
+      setStagedMedia((prev) => {
+        revokeObjectUrl(prev[role]?.previewUrl);
+        const next: StagedMediaMap = { ...prev };
+        delete next[role];
+        writeStoredStagedMedia(templateId, next);
+        return next;
+      });
       setNotice(
         `Annotated ${templateId}/${role} (${res.annotation.aspectRatio}, mode=${res.annotation.mode}) and synced R2 manifest.`
       );
@@ -477,36 +623,43 @@ export function AdminTemplateEditorClient() {
                 slot: "preview" as const,
                 label: "Web Preview Image",
                 accept: "image/jpeg,image/png,image/webp",
-                previewUrl: previewAsset.imageSrc,
+                previewUrl: localUploadPreviews.preview ?? previewAsset.imageSrc,
                 isVideo: false,
               },
               {
                 slot: "preview_video" as const,
                 label: "Web Preview Video (MP4)",
                 accept: "video/mp4",
-                previewUrl: previewAsset.videoSrc,
+                previewUrl:
+                  localUploadPreviews.preview_video ?? previewAsset.videoSrc,
                 isVideo: true,
               },
               {
                 slot: "base" as const,
                 label: "AI Master Base (@image1)",
                 accept: "image/jpeg,image/png,image/webp",
-                previewUrl: annotations.base?.r2Url,
+                previewUrl:
+                  localUploadPreviews.base ??
+                  stagedMedia.base?.previewUrl ??
+                  annotations.base?.r2Url,
                 isVideo: false,
               },
               {
                 slot: "destination" as const,
                 label: "Transition Destination",
                 accept: "image/jpeg,image/png,image/webp",
-                previewUrl: annotations.destination?.r2Url,
+                previewUrl:
+                  localUploadPreviews.destination ??
+                  stagedMedia.destination?.previewUrl ??
+                  annotations.destination?.r2Url,
                 isVideo: false,
               },
             ] as const
           ).map((item) => {
             const busy = uploadingSlot === item.slot;
             const hasStaged =
-              (item.slot === "base" && Boolean(stagedKeys.base)) ||
-              (item.slot === "destination" && Boolean(stagedKeys.destination));
+              (item.slot === "base" && Boolean(stagedMedia.base)) ||
+              (item.slot === "destination" && Boolean(stagedMedia.destination));
 
             return (
               <div
@@ -528,6 +681,7 @@ export function AdminTemplateEditorClient() {
                     {item.previewUrl ? (
                       item.isVideo ? (
                         <video
+                          key={item.previewUrl}
                           src={item.previewUrl}
                           muted
                           loop
@@ -537,6 +691,7 @@ export function AdminTemplateEditorClient() {
                         />
                       ) : (
                         <img
+                          key={item.previewUrl}
                           src={item.previewUrl}
                           alt={item.label}
                           className="h-full w-full object-cover"
@@ -612,7 +767,7 @@ export function AdminTemplateEditorClient() {
             <Button
               variant="primary"
               size="sm"
-              disabled={annotatingRole !== null}
+              disabled={annotatingRole !== null || uploadingSlot === activeRole}
               onClick={() => void handleRunAnnotation(activeRole)}
             >
               {annotatingRole === activeRole ? (
@@ -623,9 +778,17 @@ export function AdminTemplateEditorClient() {
               <span>
                 {annotatingRole === activeRole
                   ? "Annotating via Worker..."
-                  : `Run Gemini Vision Annotation (${activeRole})`}
+                  : stagedMedia[activeRole]
+                    ? `Run Gemini Vision Annotation on Staged ${activeRole}`
+                    : `Run Gemini Vision Annotation (${activeRole})`}
               </span>
             </Button>
+
+            {stagedMedia[activeRole] ? (
+              <Badge variant="primary-outline" size="xs">
+                Target: Newly uploaded {activeRole}
+              </Badge>
+            ) : null}
 
             {currentRoleAnnotation?.locked ? (
               <label className="flex cursor-pointer items-center gap-2 text-xs text-muted-soft">
@@ -687,7 +850,7 @@ export function AdminTemplateEditorClient() {
                   ]
                     .filter(Boolean)
                     .join(", ")}
-                  {compliance.notes ? ` — ${compliance.notes}` : ""}
+                  {compliance.notes ? `: ${compliance.notes}` : ""}
                 </p>
               </div>
             </div>
@@ -796,7 +959,7 @@ export function AdminTemplateEditorClient() {
                       opt.value === "auto" &&
                       currentRoleAnnotation.width > 0 &&
                       currentRoleAnnotation.height > 0
-                        ? `Match Base Image (Default — ~${inferAspectRatioFromDimensions(
+                        ? `Match Base Image (Default, ~${inferAspectRatioFromDimensions(
                             currentRoleAnnotation.width,
                             currentRoleAnnotation.height
                           )})`
@@ -879,6 +1042,13 @@ export function AdminTemplateEditorClient() {
                     {currentRoleAnnotation.detectedFaces?.length ?? 0} FACES
                   </Badge>
                 </div>
+                {stagedMedia.base ? (
+                  <p className="text-[11px] text-primary-light">
+                    Showing face boxes from the previous base image. Run Gemini
+                    Vision Annotation to detect faces on your newly staged base
+                    image.
+                  </p>
+                ) : null}
                 <div className="max-w-md">
                   <FaceTargetPicker
                     imageUrl={currentRoleAnnotation.r2Url}
@@ -1164,7 +1334,7 @@ export function AdminTemplateEditorClient() {
           />
           <div className="space-y-0.5">
             <div className="text-xs font-semibold text-foreground">
-              Enable Couples Mode (<code>duo_both</code> — 2 Selfie Uploads)
+              Enable Couples Mode (<code>duo_both</code>, 2 selfies)
             </div>
             <p className="text-[11px] text-muted">
               Unlocks the Couples Mode pill and 2nd selfie dropzone in Studio.
@@ -1322,6 +1492,19 @@ export function AdminTemplateEditorClient() {
                   : "None"}
               </span>
             </div>
+            {stagedMedia.base || stagedMedia.destination ? (
+              <div className="pt-1 text-primary-light">
+                Note: Staged{" "}
+                {[
+                  stagedMedia.base && "base",
+                  stagedMedia.destination && "destination",
+                ]
+                  .filter(Boolean)
+                  .join(" & ")}{" "}
+                upload(s) are normalized &amp; published to R2 when you click
+                &ldquo;Run Gemini Vision Annotation&rdquo;.
+              </div>
+            ) : null}
           </div>
 
           <div className="space-y-1.5">

@@ -27,7 +27,7 @@ export function GlobalMissionIndicator() {
   );
 
   const label =
-    count === 1 ? "Mission In Progress" : `${count} Missions Running`;
+    count === 1 ? "Creating now" : `${count} creations running`;
 
   return (
     <div className="fixed right-4 bottom-4 z-40 sm:right-6 sm:bottom-6">
@@ -36,7 +36,7 @@ export function GlobalMissionIndicator() {
         onClick={openSummaryOverlay}
         aria-haspopup="dialog"
         aria-expanded={overlayOpen}
-        aria-label={`${label} (${averageProgress}% complete). Open running missions summary.`}
+        aria-label={`${label} (${averageProgress}% complete). Open progress.`}
         className="hud-active-border hud-glow-card flex min-h-11 cursor-pointer items-center gap-2.5 rounded-full px-4 py-2.5 text-left transition hover:brightness-110"
       >
         <span

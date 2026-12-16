@@ -59,6 +59,50 @@ interface LightboxState {
   index: number;
 }
 
+function GalleryCardSkeleton() {
+  return (
+    <Card
+      variant="panel"
+      padding="none"
+      className="flex h-full min-w-0 flex-col justify-between overflow-hidden"
+    >
+      <div>
+        {/* Card Header */}
+        <div className="flex flex-col gap-2 border-b border-white/10 p-4">
+          <div className="flex min-w-0 items-center gap-2">
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-white/15" />
+            <div className="h-4 w-3/5 animate-pulse rounded bg-white/10" />
+          </div>
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+            <div className="flex items-center gap-1.5">
+              <div className="h-3.5 w-3.5 animate-pulse rounded bg-white/10" />
+              <div className="h-3 w-14 animate-pulse rounded bg-white/10" />
+              <div className="h-3 w-20 animate-pulse rounded bg-white/10" />
+            </div>
+            <div className="h-5 w-20 shrink-0 animate-pulse rounded-full bg-white/10" />
+          </div>
+        </div>
+
+        {/* Card Media Body */}
+        <div className="space-y-2.5 p-4">
+          <div className="aspect-[4/5] w-full animate-pulse rounded-xl border border-white/10 bg-white/5" />
+          <div className="grid grid-cols-2 gap-2">
+            <div className="aspect-square w-full animate-pulse rounded-lg border border-white/10 bg-white/5" />
+            <div className="aspect-square w-full animate-pulse rounded-lg border border-white/10 bg-white/5" />
+          </div>
+        </div>
+      </div>
+
+      {/* Card Action Bar */}
+      <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3">
+        <div className="h-8 flex-1 animate-pulse rounded-lg bg-white/10" />
+        <div className="h-8 w-20 animate-pulse rounded-lg bg-white/10" />
+        <div className="h-8 w-8 shrink-0 animate-pulse rounded-lg bg-white/10" />
+      </div>
+    </Card>
+  );
+}
+
 export function GalleryClient() {
   const { user, loading: authLoading, getIdToken } = useAuth();
   const lightboxTitleId = useId();
@@ -188,7 +232,7 @@ export function GalleryClient() {
     const tpl = getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
     setLightbox({
       jobId: job.id,
-      jobTitle: `${tpl.name} — Frame ${index + 1} of ${job.outputUrls.length}`,
+      jobTitle: `${tpl.name}, Frame ${index + 1} of ${job.outputUrls.length}`,
       images: job.outputUrls,
       index,
     });
@@ -210,11 +254,11 @@ export function GalleryClient() {
       }
       const nextIndex =
         (prev.index + delta + prev.images.length) % prev.images.length;
-      const baseTitle = prev.jobTitle.split(" — ")[0];
+      const baseTitle = prev.jobTitle.split(", Frame")[0];
       return {
         ...prev,
         index: nextIndex,
-        jobTitle: `${baseTitle} — Frame ${nextIndex + 1} of ${prev.images.length}`,
+        jobTitle: `${baseTitle}, Frame ${nextIndex + 1} of ${prev.images.length}`,
       };
     });
   }
@@ -229,7 +273,7 @@ export function GalleryClient() {
     if (typeof navigator !== "undefined" && navigator.share) {
       try {
         await navigator.share({
-          title: `${tpl.name} — Era V Studio`,
+          title: `${tpl.name} | Era V Studio`,
           text: "Check out my Era V Farewell tribute!",
           url,
         });
@@ -253,7 +297,7 @@ export function GalleryClient() {
   async function requireAuthToken(): Promise<string | null> {
     const token = await getIdToken();
     if (!token) {
-      setDownloadError("Your session expired. Please sign in again to download.");
+      setDownloadError("Your session expired. Please sign in again.");
       return null;
     }
     return token;
@@ -271,7 +315,7 @@ export function GalleryClient() {
       await downloadSingleJobAsset({ jobId, index, token });
     } catch (err) {
       setDownloadError(
-        err instanceof Error ? err.message : "Unable to download file."
+        err instanceof Error ? err.message : "We could not download this file. Please try again."
       );
     } finally {
       setDownloading(null);
@@ -300,7 +344,7 @@ export function GalleryClient() {
       });
     } catch (err) {
       setDownloadError(
-        err instanceof Error ? err.message : "Unable to download pack images."
+        err instanceof Error ? err.message : "We could not download your photos. Please try again."
       );
     } finally {
       setDownloading(null);
@@ -319,7 +363,7 @@ export function GalleryClient() {
       await downloadJobZip({ jobId, token });
     } catch (err) {
       setDownloadError(
-        err instanceof Error ? err.message : "Unable to build ZIP archive."
+        err instanceof Error ? err.message : "We could not make your ZIP file. Please try again."
       );
     } finally {
       setDownloading(null);
@@ -328,13 +372,30 @@ export function GalleryClient() {
 
   if (authLoading) {
     return (
-      <div className="mx-auto max-w-6xl px-4 py-12 sm:px-6">
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+      <div
+        aria-busy="true"
+        aria-label="Loading your vault"
+        className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14"
+      >
+        <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
+          <div className="min-w-0 space-y-2">
+            <div className="h-3.5 w-40 animate-pulse rounded bg-white/10" />
+            <div className="h-10 w-52 animate-pulse rounded-lg bg-white/10 sm:h-12" />
+            <div className="h-4 w-72 max-w-full animate-pulse rounded bg-white/10" />
+          </div>
+          <div className="h-10 w-44 shrink-0 animate-pulse rounded-xl bg-white/10" />
+        </div>
+
+        <div className="mb-8 flex flex-wrap items-center gap-2">
+          <div className="h-9 w-16 animate-pulse rounded-lg bg-white/15" />
+          <div className="h-9 w-28 animate-pulse rounded-lg border border-white/10 bg-surface" />
+          <div className="h-9 w-20 animate-pulse rounded-lg border border-white/10 bg-surface" />
+          <div className="h-9 w-28 animate-pulse rounded-lg border border-white/10 bg-surface" />
+        </div>
+
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {[0, 1, 2].map((idx) => (
-            <div
-              key={idx}
-              className="h-80 animate-pulse rounded-2xl border border-white/10 bg-surface"
-            />
+            <GalleryCardSkeleton key={idx} />
           ))}
         </div>
       </div>
@@ -344,8 +405,8 @@ export function GalleryClient() {
   if (!user) {
     return (
       <AuthGate
-        title="SIGN IN TO ACCESS YOUR MEDIA VAULT"
-        description="Stream your 1080p Chapter transition videos, inspect HD farewell portrait packs, and grab download links inside your private vault."
+        title="SIGN IN TO SEE YOUR VAULT"
+        description="Watch your videos, view your HD photos and download them from your private vault."
         loginLabel="Log in"
       />
     );
@@ -360,14 +421,14 @@ export function GalleryClient() {
       <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono text-xs font-semibold tracking-[0.18em] text-primary uppercase">
-            Encrypted Cloud Archive // 14-Day Retention
+            Files are kept for 14 days
           </p>
           <h1 className="font-display mt-1 text-4xl tracking-wide text-foreground sm:text-5xl">
-            ERA V MEDIA VAULT
+            YOUR VAULT
           </h1>
           <p className="mt-1.5 text-sm text-muted">
-            Hover any video card to preview motion, open HD packs in the
-            lightbox, or copy direct share links.
+            Hover a video to preview it, open your photos in full size,
+            or copy a link to share.
           </p>
         </div>
 
@@ -377,8 +438,8 @@ export function GalleryClient() {
           size="md"
           className="shrink-0 self-start whitespace-nowrap sm:self-auto"
         >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          <span>New Mission</span>
+          {/* <Sparkles className="h-4 w-4" aria-hidden="true" /> */}
+          <span>Make something new</span>
         </ButtonLink>
       </div>
 
@@ -426,7 +487,7 @@ export function GalleryClient() {
           <button
             type="button"
             onClick={() => setDownloadError(null)}
-            aria-label="Dismiss download error"
+            aria-label="Dismiss error"
             className="shrink-0 rounded p-1 text-secondary-light hover:bg-white/10"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -435,22 +496,23 @@ export function GalleryClient() {
       ) : null}
 
       {jobsLoading ? (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div
+          aria-busy="true"
+          aria-label="Loading creations"
+          className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3"
+        >
           {[0, 1, 2].map((idx) => (
-            <div
-              key={idx}
-              className="h-80 animate-pulse rounded-2xl border border-white/10 bg-surface"
-            />
+            <GalleryCardSkeleton key={idx} />
           ))}
         </div>
       ) : filteredJobs.length === 0 ? (
         <Card variant="panel" className="p-12 text-center">
           <p className="font-display text-2xl tracking-wide text-foreground">
-            NO VAULT ASSETS IN THIS FILTER YET
+            NOTHING HERE YET
           </p>
           <p className="mx-auto mt-2 max-w-md text-xs leading-relaxed text-muted">
-            Launch a mission in the Studio to render your 5-image Era V Farewell
-            Selfie Pack or a 1080p Chapter transition clip.
+            Head to the Studio to make a 3-photo Era V Farewell pack
+            or a 1080p video.
           </p>
           <ButtonLink
             href="/studio"
@@ -463,7 +525,7 @@ export function GalleryClient() {
           </ButtonLink>
         </Card>
       ) : (
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
           {filteredJobs.map((job, idx) => {
             const template =
               getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
@@ -471,6 +533,12 @@ export function GalleryClient() {
             const expiry = getJobExpiryInfo(job);
             const inProgress = isJobInProgress(job.status);
             const isVideo = job.outputType !== "selfie_pack";
+            const statusDotClass =
+              job.status === "failed"
+                ? "bg-red-500"
+                : job.status === "completed"
+                  ? "bg-emerald-500"
+                  : "bg-amber-400";
 
             return (
               <motion.article
@@ -484,23 +552,22 @@ export function GalleryClient() {
                   variant="panel"
                   padding="none"
                   interactive
-                  className="flex h-full flex-col justify-between overflow-hidden"
+                  className="flex h-full min-w-0 flex-col justify-between overflow-hidden"
                 >
                   <div>
                     {/* Card Header */}
-                    <div className="flex items-start justify-between gap-3 border-b border-white/10 p-4">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span
-                            className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: template.accentHex }}
-                            aria-hidden="true"
-                          />
-                          <h2 className="truncate text-sm font-bold text-foreground">
-                            {template.name}
-                          </h2>
-                        </div>
-                        <p className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-muted">
+                    <div className="flex flex-col gap-2 border-b border-white/10 p-4">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusDotClass}`}
+                          aria-hidden="true"
+                        />
+                        <h2 className="truncate text-sm font-bold text-foreground">
+                          {template.name}
+                        </h2>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                        <p className="flex min-w-0 items-center gap-1.5 font-mono text-[11px] text-muted">
                           {isVideo ? (
                             <Film
                               className="h-3.5 w-3.5 text-secondary-soft"
@@ -516,7 +583,6 @@ export function GalleryClient() {
                           <span>•</span>
                           <span>{formatJobDate(job.createdAt)}</span>
                         </p>
-                      </div>
 
                       {job.status === "completed" ? (
                         <Badge
@@ -534,6 +600,7 @@ export function GalleryClient() {
                           {expiry.label}
                         </Badge>
                       ) : null}
+                      </div>
                     </div>
 
                     {/* Card Media Body */}
@@ -572,8 +639,8 @@ export function GalleryClient() {
                               </p>
                               {job.refunded ? (
                                 <p className="font-mono text-[11px] text-success-light">
-                                  +{job.creditsCharged} CR AUTOMATICALLY
-                                  REFUNDED
+                                  +{job.creditsCharged} credits
+                                  returned to your balance
                                 </p>
                               ) : null}
                             </div>
@@ -615,12 +682,20 @@ export function GalleryClient() {
                               rounded="md"
                               className="absolute right-2.5 bottom-2.5 text-primary-pale"
                             >
-                              Inspect HD ({job.outputUrls.length})
+                              View HD ({job.outputUrls.length})
                             </Badge>
                           </button>
 
-                          <div className="grid grid-cols-4 gap-2">
-                            {job.outputUrls.slice(1, 5).map((url, idx) => (
+                          <div
+                            className={`grid gap-2 ${
+                              job.outputUrls.length > 3
+                                ? "grid-cols-4"
+                                : "grid-cols-2"
+                            }`}
+                          >
+                            {job.outputUrls
+                              .slice(1, job.outputUrls.length > 3 ? 5 : 3)
+                              .map((url, idx) => (
                               <button
                                 key={url}
                                 type="button"
@@ -647,9 +722,21 @@ export function GalleryClient() {
                             </div>
                           ) : null}
                         </div>
+                      ) : job.dryRun && job.status === "completed" ? (
+                        <div className="space-y-1.5 rounded-xl border border-secondary-soft/30 bg-secondary/10 p-3.5 text-xs">
+                          <div className="font-mono text-[11px] font-bold text-secondary-light uppercase">
+                            Admin prompt test (0 CR)
+                          </div>
+                          <p className="text-muted-soft">
+                            {job.dryRunResult?.adaptedPrompts.length ?? 0} prompt(s) generated
+                            {job.dryRunResult
+                              ? `, ${job.dryRunResult.selectedImageModel}`
+                              : ""}
+                          </p>
+                        </div>
                       ) : (
                         <p className="text-xs text-muted">
-                          No output media URLs recorded for this job.
+                          No files found for this creation.
                         </p>
                       )}
                     </div>

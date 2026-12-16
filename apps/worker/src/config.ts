@@ -1,4 +1,31 @@
+import { parseCouplesModeExtraCredits } from "@retro-studio/shared";
+
 export type EmailTransport = "smtp" | "hostinger_php";
+export type ImageOutputFormat = "jpeg" | "png" | "webp";
+export type ImageThinkingLevel = "minimal" | "medium" | "high";
+
+function parseImageOutputFormat(value: string | undefined): ImageOutputFormat {
+  const normalized = value?.trim().toLowerCase();
+  if (normalized === "png" || normalized === "webp" || normalized === "jpeg") {
+    return normalized;
+  }
+  if (normalized === "jpg") {
+    return "jpeg";
+  }
+  return "jpeg";
+}
+
+function parseThinkingLevel(value: string | undefined): ImageThinkingLevel {
+  const normalized = value?.trim().toLowerCase();
+  if (
+    normalized === "minimal" ||
+    normalized === "medium" ||
+    normalized === "high"
+  ) {
+    return normalized;
+  }
+  return "high";
+}
 
 function parseEmailTransport(value: string | undefined): EmailTransport {
   return value?.trim().toLowerCase() === "hostinger_php" ? "hostinger_php" : "smtp";
@@ -33,17 +60,23 @@ export const workerConfig = {
   ),
   falKey: process.env.FAL_KEY?.trim() || "",
   falImageModel:
-    process.env.FAL_IMAGE_MODEL?.trim() || "fal-ai/flux-2-pro/edit",
+    process.env.FAL_IMAGE_MODEL?.trim() || "fal-ai/nano-banana-3/edit",
   falImageAdditionModel:
     process.env.FAL_IMAGE_ADDITION_MODEL?.trim() ||
     process.env.FAL_IMAGE_MODEL?.trim() ||
-    "fal-ai/flux-2-pro/edit",
+    "fal-ai/nano-banana-3/edit",
   falImageAdditionResolution:
-    process.env.FAL_IMAGE_ADDITION_RESOLUTION?.trim() || "1K",
+    process.env.FAL_IMAGE_ADDITION_RESOLUTION?.trim() || "",
+  falImageOutputFormat: parseImageOutputFormat(
+    process.env.FAL_IMAGE_OUTPUT_FORMAT
+  ),
+  falImageThinkingLevel: parseThinkingLevel(
+    process.env.FAL_IMAGE_THINKING_LEVEL
+  ),
   falVideoModel:
     process.env.FAL_VIDEO_MODEL?.trim() ||
-    "kling/v4/flash/reference-to-video",
-  falVideoResolution: process.env.FAL_VIDEO_RESOLUTION?.trim() || "720p",
+    "minimax/h3-max/reference-to-video",
+  falVideoResolution: process.env.FAL_VIDEO_RESOLUTION?.trim() || "768P",
   r2: {
     accountId: process.env.R2_ACCOUNT_ID?.trim() || "",
     accessKeyId: process.env.R2_ACCESS_KEY_ID?.trim() || "",
@@ -67,4 +100,10 @@ export const workerConfig = {
   retroAudioUrl: process.env.RETRO_AUDIO_URL?.trim() || "",
   enablePreviewWatermark: process.env.ENABLE_PREVIEW_WATERMARK === "true",
   enableDebugTraces: process.env.ENABLE_DEBUG_TRACES !== "false",
+  enableTwoPassCoupleAddition:
+    process.env.ENABLE_TWO_PASS_COUPLE_ADDITION === "true",
+  enableAddHeadCrop: process.env.ENABLE_ADD_HEAD_CROP === "true",
+  couplesModeExtraCredits: parseCouplesModeExtraCredits(
+    process.env.COUPLES_MODE_EXTRA_CREDITS
+  ),
 };

@@ -226,6 +226,7 @@ export class JobDebugTracer {
       userEmail: params.job.userEmail,
       templateId: params.job.templateId,
       outputType: params.job.outputType,
+      dryRun: Boolean(params.job.dryRun),
       status: "running",
       currentStage: "claimed",
       startedAt: nowIso,

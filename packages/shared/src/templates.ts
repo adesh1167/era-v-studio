@@ -13,11 +13,11 @@ import type { GameWorld, OutputType, RetroTemplate } from "./types";
 export const GAME_WORLDS: GameWorld[] = [
   {
     id: "west-coast-heist",
-    title: "West Coast Heist — Era V Farewell",
-    subtitle: "Chapter V → Chapter VI Tribute Collection",
+    title: "West Coast Heist: Era V Farewell",
+    subtitle: "Chapter V to Chapter VI Tribute Collection",
     eraTag: "CHAPTER V LIVE",
     description:
-      "Celebrate 13 years of golden-hour hillside overlooks, desert outlaw trails, and coastal heist legends with one final squad selfie or cinematic transition into the next era.",
+      "Celebrate 13 years of hillside views, desert trails and coastal nights with one last squad selfie, or a video that moves into the next era.",
     status: "live",
     accentFrom: "#F59E0B",
     accentTo: "#F43F5E",
@@ -25,11 +25,11 @@ export const GAME_WORLDS: GameWorld[] = [
   },
   {
     id: "frontier-outlaws",
-    title: "Frontier Outlaws — Wild West Tribute",
-    subtitle: "Dusty Trails, Campfires & Saddlebag Legends",
+    title: "Frontier Outlaws: Wild West Tribute",
+    subtitle: "Dusty trails, campfires and saddlebag legends",
     eraTag: "COMING SOON",
     description:
-      "Ride alongside weathered frontier companions through amber canyons, lantern-lit saloons, and mist-drenched mountain outposts.",
+      "Ride through amber canyons, lantern-lit saloons and misty mountain outposts.",
     status: "coming_soon",
     accentFrom: "#B45309",
     accentTo: "#7C2D12",
@@ -38,10 +38,10 @@ export const GAME_WORLDS: GameWorld[] = [
   {
     id: "midnight-drift",
     title: "Midnight Drift Syndicate",
-    subtitle: "Rain-Slicked Touge & Twin-Turbo Street Crews",
+    subtitle: "Rainy mountain roads and street crews",
     eraTag: "COMING SOON",
     description:
-      "Underground expressway meets, carbon widebody coupes, and high-contrast street-racing loading screen portraits.",
+      "Late-night meetups, sleek coupes and high-contrast street portraits.",
     status: "coming_soon",
     accentFrom: "#6366F1",
     accentTo: "#F43F5E",
@@ -50,10 +50,10 @@ export const GAME_WORLDS: GameWorld[] = [
   {
     id: "post-apocalyptic-wasteland",
     title: "Post-Apocalyptic Wasteland",
-    subtitle: "Rust-Belt Bunkers & Wasteland Wanderers",
+    subtitle: "Dusty bunkers and wasteland wanderers",
     eraTag: "COMING SOON",
     description:
-      "Sun-bleached scraplands, armored highway interceptors, and cinematic survivor portraits under amber dust storms.",
+      "Sun-bleached scraplands, rugged vehicles and survivor portraits under amber dust storms.",
     status: "coming_soon",
     accentFrom: "#D97706",
     accentTo: "#52525B",
@@ -66,9 +66,9 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     id: "final-squad-selfie",
     worldId: "west-coast-heist",
     name: "The Final Squad Selfie",
-    tagline: "Golden-hour hillside overlook with the iconic trio",
+    tagline: "Golden-hour hillside with the whole crew",
     description:
-      "Candid wide-angle farewell selfie taken alongside three outgoing West Coast heist-crew archetypes above a sprawling sunlit metropolis and palm-lined hills.",
+      "A wide farewell selfie with three of the crew on a sunlit hillside above the city.",
     category: "squad",
     badge: "Flagship",
     eraTag: "CHAPTER V",
@@ -91,13 +91,13 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
   {
     id: "era-v-to-vi-transition",
     worldId: "west-coast-heist",
-    name: "Era V → Era VI Cinematic Transition",
-    tagline: "Amber West Coast goodbye into coral coastal dusk",
+    name: "Era V to Era VI Transition",
+    tagline: "From amber sunset to a coral coastal dusk",
     description:
-      "Opens with your final farewell wave beside the outgoing West Coast crew at sunset, then glides seamlessly into a sleek tropical coastal highway built for the next chapter.",
+      "Start with a farewell wave beside the crew at sunset, then glide onto a coastal highway built for the next chapter.",
     category: "transition",
     badge: "Video Flagship",
-    eraTag: "CHAPTER V → VI",
+    eraTag: "CHAPTER V TO VI",
     formatTag: "Video Transition",
     recommendedOutput: "video_10s",
     supportsCouplesMode: true,
@@ -118,9 +118,9 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     id: "loading-screen-portrait",
     worldId: "west-coast-heist",
     name: "Iconic Loading Screen Portrait",
-    tagline: "Bold hand-inked contours & sun-bleached gold rim light",
+    tagline: "Bold ink lines and warm gold light",
     description:
-      "High-contrast cel-shaded loading-screen character art with razor-sharp ink linework, warm amber highlights, and unmistakable crime-drama cover posture.",
+      "Bold, hand-inked character art with warm amber highlights, in the style of a classic loading screen.",
     category: "portrait",
     badge: "Classic Art",
     eraTag: "CHAPTER V",
@@ -141,9 +141,9 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     id: "hillside-mansion-farewell",
     worldId: "west-coast-heist",
     name: "Hillside Mansion Farewell",
-    tagline: "Infinity pool terrace, twilight skyline & final toast",
+    tagline: "Infinity pool, twilight skyline and a final toast",
     description:
-      "Luxury hillside villa overlooking the shimmering West Coast basin at dusk, styled with warm champagne-gold reflections and final-night celebration energy.",
+      "A hillside villa above the city at dusk, with champagne-gold reflections and a last-night celebration mood.",
     category: "mansion",
     badge: "VIP Finale",
     eraTag: "CHAPTER V",
@@ -164,9 +164,9 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     id: "getaway-car-sunset",
     worldId: "west-coast-heist",
     name: "Getaway Car Sunset",
-    tagline: "Matte-black muscle coupe, coastal highway & choppers",
+    tagline: "A matte-black coupe on the coastal highway",
     description:
-      "Leaning against a matte-black vintage muscle car along the Pacific coastal highway as amber dusk light cuts past distant helicopter searchlights.",
+      "Lean on a vintage matte-black muscle car along the coast as the amber dusk light fades.",
     category: "getaway",
     badge: "Cinematic",
     eraTag: "CHAPTER V",
@@ -187,9 +187,9 @@ export const RETRO_TEMPLATES: RetroTemplate[] = [
     id: "desert-outlaw-campfire",
     worldId: "west-coast-heist",
     name: "Desert Outlaw Campfire",
-    tagline: "Sun-scorched canyon diner, pickup truck & embers",
+    tagline: "Canyon diner, pickup truck and campfire embers",
     description:
-      "Gritty desert highway stop beside a weathered pickup truck and glowing campfire embers, paying tribute to the chaotic desert chapter of the era.",
+      "A dusty desert highway stop with a weathered pickup and glowing campfire, a nod to the desert chapter of the era.",
     category: "desert",
     badge: "Gritty",
     eraTag: "CHAPTER V",

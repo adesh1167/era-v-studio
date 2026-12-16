@@ -19,11 +19,11 @@ export async function POST(req: NextRequest) {
   try {
     decoded = await verifyBearerToken(req.headers.get("authorization"));
   } catch {
-    return NextResponse.json({ error: "Invalid or expired session token." }, { status: 401 });
+    return NextResponse.json({ error: "Your session expired. Please sign in again." }, { status: 401 });
   }
 
   if (!decoded) {
-    return NextResponse.json({ error: "Authentication required." }, { status: 401 });
+    return NextResponse.json({ error: "Please sign in to continue." }, { status: 401 });
   }
 
   if (!decoded.email) {
@@ -42,13 +42,13 @@ export async function POST(req: NextRequest) {
 
   const pack = getCreditPackById(String(body.packId ?? ""));
   if (!pack) {
-    return NextResponse.json({ error: "Invalid credit pack selected." }, { status: 400 });
+    return NextResponse.json({ error: "Please pick a credit pack." }, { status: 400 });
   }
 
   const secretKey = process.env.PAYSTACK_SECRET_KEY?.trim();
   if (!secretKey) {
     return NextResponse.json(
-      { error: "Paystack checkout is not configured yet." },
+      { error: "Checkout is not available right now. Please try again later." },
       { status: 503 }
     );
   }
@@ -105,7 +105,7 @@ export async function POST(req: NextRequest) {
   } catch (error) {
     console.error("Paystack checkout error:", error);
     return NextResponse.json(
-      { error: "Unable to start Paystack checkout. Please try again." },
+      { error: "We could not start checkout. Please try again." },
       { status: 502 }
     );
   }

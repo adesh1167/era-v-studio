@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import {
@@ -17,6 +17,8 @@ import {
   SlidersHorizontal,
   Sparkles,
   Upload,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import {
   CREDIT_PACKS,
@@ -39,6 +41,7 @@ import {
   getWorldAsset,
 } from "@/lib/assets";
 import { useLiveTemplates } from "@/lib/useLiveTemplates";
+import { getClientCouplesExtraCredits } from "@/lib/couplesPricing";
 
 type HeroPreviewMode = "raw" | "era_v" | "era_vi";
 
@@ -52,27 +55,25 @@ const PREVIEW_MODES: Array<{
 }> = [
   {
     id: "raw",
-    label: "01. Raw Selfie",
-    tag: "INPUT // PORTRAIT",
-    caption: "Upload any clear front-facing camera selfie in natural lighting.",
+    label: "1. Your selfie",
+    tag: "YOUR PHOTO",
+    caption: "Upload a clear selfie facing the camera.",
     asset: HERO_ASSETS.beforeSelfie,
     accentClass: "text-muted-soft border-white/15 bg-white/5",
   },
   {
     id: "era_v",
-    label: "02. Era V Farewell",
-    tag: "CHAPTER V // SQUAD",
-    caption:
-      "Face-locked beside the iconic West Coast heist crew at golden hour.",
+    label: "2. Era V Farewell",
+    tag: "CHAPTER V",
+    caption: "You, standing with the West Coast crew at golden hour.",
     asset: HERO_ASSETS.afterEraV,
     accentClass: "text-primary-light border-primary-soft/40 bg-primary/15",
   },
   {
     id: "era_vi",
-    label: "03. Era VI Dusk",
-    tag: "CHAPTER V → VI // 1080P",
-    caption:
-      "10s or 30s cinematic transition gliding into tropical coastal dusk.",
+    label: "3. Era VI Dusk",
+    tag: "CHAPTER VI · 1080P",
+    caption: "A 10 or 30 second clip that drifts into a coastal sunset.",
     asset: HERO_ASSETS.afterEraVI,
     accentClass:
       "text-secondary-light border-secondary-soft/40 bg-secondary/15",
@@ -84,46 +85,55 @@ const MISSION_STEPS = [
     icon: Upload,
     step: "01",
     code: "UPLOAD",
-    title: "Lock In Your Portrait",
-    desc: "Drop a clean front-facing selfie (JPEG, PNG, or WebP). Raw uploads purge automatically from Cloudflare R2 after 24 hours.",
+    title: "Upload your selfie",
+    desc: "Use a clear photo of your face (JPEG, PNG or WebP). We delete your original after 24 hours.",
   },
   {
     icon: SlidersHorizontal,
     step: "02",
-    code: "BRIEFING",
-    title: "Select Scene & Transition",
-    desc: "Pick any of the 6 Era V Farewell scenes and choose a 5-image HD Selfie Pack or a 5s, 10s, or 30s 1080p transition clip.",
+    code: "CHOOSE",
+    title: "Pick a scene",
+    desc: "Choose one of 6 Era V scenes, then get 3 HD photos or a 5, 10 or 30 second video.",
   },
   {
     icon: Download,
     step: "03",
-    code: "EXTRACT",
-    title: "Track Live & Export 1080p",
-    desc: "Monitor real-time rendering telemetry in the Studio, get notified by email, and download watermark-free files from your Media Vault.",
+    code: "DOWNLOAD",
+    title: "Watch it come together",
+    desc: "Follow progress in the Studio, get an email when it's ready, and download your files with no watermark.",
   },
 ];
 
 const FAQS = [
   {
-    q: "How does the credit economy work?",
-    a: "Pay strictly per render with zero subscriptions: 2 credits for a 5-image HD Selfie Pack, 4 credits for a 5s clip, 6 credits for a 10s Chapter V → Chapter VI transition, or 18 credits for a 30s stitched cinematic finale. Purchased credits never expire.",
+    q: "How do credits work?",
+    a: "You pay per creation, with no subscription. A 3-photo pack costs 2 credits, a 5 second clip 4, a 10 second clip 6 and a 30 second clip 18. Credits never expire.",
   },
   {
-    q: "What happens if an AI render fails?",
-    a: "Every worker call runs with automatic retries. If an upstream job fails permanently, our server runs an atomic transaction to refund 100% of your spent credits back to your balance.",
+    q: "What if my creation fails?",
+    a: "We retry automatically. If it still fails, your credits go straight back to your balance.",
   },
   {
-    q: "How long do my selfies and videos remain online?",
-    a: "Your source selfie is deleted from private storage after 24 hours. Finished HD portraits and 1080p MP4 clips stay in your private Media Vault for 14 days.",
+    q: "How long do you keep my files?",
+    a: "Your original selfie is deleted after 24 hours. Your finished photos and videos stay in your private vault for 14 days.",
   },
   {
-    q: "Are the Era V Farewell art styles original?",
-    a: "Yes. Every world and scene uses original, trademark-compliant West Coast heist, hillside overlook, desert outlaw, and coastal dusk aesthetic prompts crafted specifically for safe creator monetization.",
+    q: "Are the scenes original?",
+    a: "Yes. Every scene is an original tribute design, made to be safe to post and share.",
   },
 ];
 
-export function LandingClient() {
+export interface LandingClientProps {
+  couplesExtraCredits?: number;
+}
+
+export function LandingClient({
+  couplesExtraCredits,
+}: LandingClientProps = {}) {
+  const extraCouplesCredits = getClientCouplesExtraCredits(couplesExtraCredits);
   const { templates: liveTemplates } = useLiveTemplates();
+  const heroVideoRef = useRef<HTMLVideoElement>(null);
+  const [heroMuted, setHeroMuted] = useState(true);
   const [previewMode, setPreviewMode] = useState<HeroPreviewMode>("era_v");
   const [notifiedWorlds, setNotifiedWorlds] = useState<Record<string, boolean>>(
     {}
@@ -145,23 +155,54 @@ export function LandingClient() {
       <section className="relative isolate border-b border-white/10">
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-0 -z-20 opacity-40"
+          className="pointer-events-none absolute inset-0 -z-30 overflow-hidden"
         >
-          <AssetSlot
-            src={HERO_ASSETS.background.imageSrc}
-            alt={HERO_ASSETS.background.alt}
-            accentFrom={HERO_ASSETS.background.accentFrom}
-            accentTo={HERO_ASSETS.background.accentTo}
-            priority
-            className="h-full w-full"
+          <video
+            ref={heroVideoRef}
+            className="h-full w-full object-cover"
+            src="/assets/hero-transition-preview.mp4"
+            poster={HERO_ASSETS.background.imageSrc}
+            autoPlay
+            muted={heroMuted}
+            loop
+            playsInline
+            preload="auto"
           />
         </div>
         <div
           aria-hidden="true"
-          className="hud-hero-backdrop pointer-events-none absolute inset-0 -z-10"
+          className="hero-trailer-grade pointer-events-none absolute inset-0 -z-20"
         />
+        <div
+          aria-hidden="true"
+          className="hero-scanlines pointer-events-none absolute inset-0 -z-10"
+        />
+        <span aria-hidden="true" className="hero-corner top-4 left-4 border-t-2 border-l-2" />
+        <span aria-hidden="true" className="hero-corner top-4 right-4 border-t-2 border-r-2" />
+        <span aria-hidden="true" className="hero-corner bottom-14 left-4 border-b-2 border-l-2" />
+        <span aria-hidden="true" className="hero-corner right-4 bottom-14 border-r-2 border-b-2" />
 
-        <div className="mx-auto max-w-6xl px-4 pt-12 pb-16 sm:px-6 lg:pt-20 lg:pb-24">
+        <div className="absolute top-5 right-10 z-10 flex items-center gap-3">
+          <span className="hidden items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.2em] text-white/80 uppercase sm:inline-flex">
+            <span className="hud-live-dot h-2 w-2 rounded-full bg-secondary" />
+            REC · Chapter VI
+          </span>
+          <button
+            type="button"
+            onClick={() => setHeroMuted((m) => !m)}
+            aria-label={heroMuted ? "Unmute background video" : "Mute background video"}
+            aria-pressed={!heroMuted}
+            className="rounded-full border border-white/25 bg-black/40 p-2 text-white backdrop-blur-md transition hover:border-primary-soft hover:text-primary-light"
+          >
+            {heroMuted ? (
+              <VolumeX className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+        </div>
+
+        <div className="mx-auto max-w-6xl px-4 pt-20 pb-28 sm:px-6 lg:pt-28 lg:pb-36">
           <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
             {/* Hero Copy */}
             <motion.div
@@ -170,35 +211,37 @@ export function LandingClient() {
               transition={{ duration: 0.45 }}
               className="space-y-6 lg:col-span-7"
             >
-              <div className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-primary-soft/35 bg-primary/10 px-3.5 py-1.5 backdrop-blur-sm">
+              {/* <div className="inline-flex flex-wrap items-center gap-2.5 rounded-full border border-primary-soft/35 bg-primary/10 px-3.5 py-1.5 backdrop-blur-sm">
                 <span className="hud-live-dot h-2 w-2 rounded-full bg-primary" />
                 <span className="text-trim font-mono text-[11px] font-semibold tracking-[0.16em] text-primary-pale uppercase">
-                  West Coast Heist • Era V Farewell
+                  West Coast Heist · Era V Farewell
                 </span>
                 <Badge variant="secondary" size="xs">
-                  CH. V → VI
+                  CH. V TO VI
                 </Badge>
-              </div>
+              </div> */}
 
-              <h1 className="font-display text-5xl leading-[0.95] tracking-wide text-foreground sm:text-6xl lg:text-7xl">
+              <p className="font-mono text-xs font-semibold tracking-[0.35em] text-primary-light uppercase">
+                Era V Studio presents · Chapter V → VI
+              </p>
+              <h1 className="hero-title-glow font-display text-6xl leading-[0.9] tracking-wide text-foreground uppercase sm:text-7xl lg:text-8xl">
                 ONE LAST SELFIE{" "}
                 <span className="text-brand-gradient">BEFORE THE NEXT ERA</span>
               </h1>
 
               <p className="max-w-xl text-base leading-relaxed text-muted-soft sm:text-lg">
-                Built for gamers, streamers, and TikTok creators saying goodbye
-                to a 13-year West Coast heist legacy. Drop one selfie to pose
-                with the outgoing hillside crew or render a seamless 1080p{" "}
+                Say goodbye to 13 years of the West Coast story. Upload one selfie
+                to join the crew, or make a 1080p clip that takes you from{" "}
                 <span className="font-semibold text-foreground">
-                  Chapter V → Chapter VI
-                </span>{" "}
-                transition clip.
+                  Chapter V to Chapter VI
+                </span>
+                .
               </p>
 
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <ButtonLink href="/studio" variant="primary-rich" size="xl">
                   <Flame className="h-4 w-4" aria-hidden="true" />
-                  <span>Create Your Farewell Tribute</span>
+                  <span>Make your farewell selfie</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </ButtonLink>
                 <ButtonLink
@@ -207,7 +250,7 @@ export function LandingClient() {
                   size="xl"
                   className="px-5 font-semibold normal-case tracking-normal"
                 >
-                  View Credit Packs
+                  See pricing
                 </ButtonLink>
               </div>
 
@@ -215,15 +258,15 @@ export function LandingClient() {
               <div className="grid max-w-xl grid-cols-3 gap-3 border-t border-white/10 pt-5">
                 <div>
                   <p className="font-mono text-xs font-bold text-primary-light">
-                    2 CREDITS
+                    FROM 2 CREDITS
                   </p>
-                  <p className="text-xs text-muted">5 HD Farewell Selfies</p>
+                  <p className="text-xs text-muted">3 HD photos</p>
                 </div>
                 <div>
                   <p className="font-mono text-xs font-bold text-secondary-light">
                     00:10 / 00:30
                   </p>
-                  <p className="text-xs text-muted">1080p Era Transitions</p>
+                  <p className="text-xs text-muted">1080p video clips</p>
                 </div>
                 <div className="flex items-start gap-1.5">
                   <ShieldCheck
@@ -232,9 +275,9 @@ export function LandingClient() {
                   />
                   <div>
                     <p className="font-mono text-xs font-bold text-foreground">
-                      AUTO-REFUND
+                      INSTANT REFUND
                     </p>
-                    <p className="text-xs text-muted">On failed renders</p>
+                    <p className="text-xs text-muted">If a creation fails</p>
                   </div>
                 </div>
               </div>
@@ -250,10 +293,10 @@ export function LandingClient() {
               <Card variant="panel" padding="sm" className="shadow-2xl sm:p-5">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] font-semibold tracking-widest text-muted uppercase">
-                    TRIBUTE_PREVIEW.HUD
+                    PREVIEW
                   </span>
                   <Badge variant="neutral" size="xs">
-                    FACE-LOCKED AI
+                    YOUR FACE, YOUR SCENE
                   </Badge>
                 </div>
 
@@ -340,20 +383,50 @@ export function LandingClient() {
             </motion.div>
           </div>
         </div>
+
+        {/* Trailer ticker banner */}
+        {/* <div className="absolute inset-x-0 bottom-0 overflow-hidden border-t border-white/15 bg-black/60 py-2.5 backdrop-blur-md">
+          <div className="hero-ticker-track" aria-hidden="true">
+            {[0, 1].map((dup) => (
+              <div key={dup} className="flex shrink-0 items-center gap-8 pr-8">
+                {[
+                  "WEST COAST HEIST",
+                  "ERA V FAREWELL",
+                  "CHAPTER V → CHAPTER VI",
+                  "YOUR FACE, YOUR SCENE",
+                  "1080P CLIPS",
+                  "NO WATERMARK",
+                  "INSTANT REFUND",
+                ].map((t) => (
+                  <span
+                    key={t}
+                    className="flex items-center gap-8 font-mono text-[11px] font-bold tracking-[0.25em] whitespace-nowrap text-white/85"
+                  >
+                    {t}
+                    <span className="text-secondary">◆</span>
+                  </span>
+                ))}
+              </div>
+            ))}
+          </div>
+          <span className="sr-only">
+            West Coast Heist, Era V Farewell, Chapter V to Chapter VI
+          </span>
+        </div> */}
       </section>
 
       {/* Creator Showcase Strip (YouTube / TikTok Tribute Cards) */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <SectionHeading
-          eyebrow="Creator Feed"
-          title="BUILT FOR TIKTOK, SHORTS & STREAM OUTROS"
+          eyebrow="Made to share"
+          title="BUILT FOR TIKTOK, SHORTS AND STREAMS"
           className="mb-8"
           action={
             <Link
               href="/studio"
               className="inline-flex items-center gap-1.5 font-mono text-xs font-semibold tracking-wider text-primary-light uppercase hover:text-primary-pale"
             >
-              <span>Open Tribute Studio</span>
+              <span>Open the Studio</span>
               <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
             </Link>
           }
@@ -392,7 +465,7 @@ export function LandingClient() {
                           variant="overlay"
                           size="xs"
                           icon={
-                            item.formatBadge.includes("Clip") ? (
+                            item.formatBadge.includes("Video") ? (
                               <Play className="h-2.5 w-2.5" aria-hidden="true" />
                             ) : (
                               <ImageIcon
@@ -428,10 +501,10 @@ export function LandingClient() {
       <section className="border-y border-white/10 bg-background-alt py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionHeading
-            eyebrow="Chapter V Tribute Catalog"
+            eyebrow="The scenes"
             eyebrowTone="secondary"
-            title="6 ICONIC ERA V FAREWELL SCENES"
-            description="Every scene pairs face-locked Flux/PuLID illustration with dedicated camera motion prompts for 5s, 10s, and 30s transitions."
+            title="6 ERA V FAREWELL SCENES"
+            description="Pick a scene and your face goes right into it. Get photos, or a 5, 10 or 30 second video."
             className="mb-10"
             action={
               <ButtonLink
@@ -440,7 +513,7 @@ export function LandingClient() {
                 size="xs"
                 className="min-h-9 px-4 py-2 font-mono font-semibold"
               >
-                <span>Launch Character Select</span>
+                <span>Choose your character</span>
                 <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </ButtonLink>
             }
@@ -513,7 +586,7 @@ export function LandingClient() {
                         href={`/studio?template=${tpl.id}`}
                         className="inline-flex w-full items-center justify-between text-xs font-semibold tracking-wide text-muted-soft uppercase transition group-hover:text-primary-light"
                       >
-                        <span>Select Scene in Studio</span>
+                        <span>Choose this scene</span>
                         <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                       </Link>
                     </div>
@@ -528,14 +601,14 @@ export function LandingClient() {
       {/* Selectable Game Worlds Roadmap */}
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <SectionHeading
-          eyebrow="Multi-World Architecture"
-          title="SELECT YOUR GAME WORLD"
-          description="Your Era V Studio credits work across upcoming tribute worlds as each new era unlocks."
+          eyebrow="More worlds"
+          title="CHOOSE YOUR WORLD"
+          description="Your credits will work in new worlds as they open."
           className="mb-8"
           action={
             <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted">
               <Compass className="h-4 w-4 text-primary" aria-hidden="true" />
-              <span>1 LIVE • 3 IN PRODUCTION</span>
+              <span>1 LIVE, 3 COMING SOON</span>
             </span>
           }
         />
@@ -608,7 +681,7 @@ export function LandingClient() {
                       className="shadow-none"
                     >
                       <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Enter World</span>
+                      <span>Enter</span>
                     </ButtonLink>
                   ) : (
                     <Button
@@ -622,7 +695,7 @@ export function LandingClient() {
                       {isNotified ? (
                         <>
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Alert Queued</span>
+                          <span>We'll tell you</span>
                         </>
                       ) : (
                         <>
@@ -643,8 +716,8 @@ export function LandingClient() {
       <section className="border-y border-white/10 bg-background-alt py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionHeading
-            eyebrow="Mission Briefing"
-            title="FROM RAW SELFIE TO ERA FINALE IN 3 STEPS"
+            eyebrow="How it works"
+            title="FROM SELFIE TO FINALE IN 3 STEPS"
             align="center"
           />
 
@@ -656,7 +729,7 @@ export function LandingClient() {
                     <item.icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <span className="font-mono text-xs font-bold tracking-widest text-muted">
-                    {`${item.step} // ${item.code}`}
+                    {`${item.step}. ${item.code}`}
                   </span>
                 </div>
                 <h3 className="text-lg font-bold text-foreground">
@@ -675,15 +748,18 @@ export function LandingClient() {
       <section className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <div className="text-center">
           <SectionHeading
-            eyebrow="Pay-As-You-Create"
+            eyebrow="Pay as you go"
             eyebrowTone="secondary"
-            title="SIMPLE CREDIT PACKS — NO SUBSCRIPTIONS"
+            title="SIMPLE CREDIT PACKS, NO SUBSCRIPTIONS"
             align="center"
           />
           <p className="mt-2 font-mono text-xs text-muted">
-            SELFIE PACK: {GENERATION_COSTS.selfie_pack.credits} CR • 10S
-            TRANSITION: {GENERATION_COSTS.video_10s.credits} CR • 30S FINALE:{" "}
+            SELFIE PACK: {GENERATION_COSTS.selfie_pack.credits} CR, 10S
+            VIDEO: {GENERATION_COSTS.video_10s.credits} CR, 30S VIDEO:{" "}
             {GENERATION_COSTS.video_30s.credits} CR
+            {extraCouplesCredits > 0
+              ? `, COUPLES MODE: +${extraCouplesCredits} CR`
+              : ""}
           </p>
         </div>
 

@@ -108,6 +108,15 @@ export interface UserProfile {
   updatedAt: string;
 }
 
+export interface JobDryRunResult {
+  selectedImageModel: string;
+  resolvedSlot: ResolvedCharacterSlot;
+  prompts: string[];
+  adaptedPrompts: string[];
+  klingPrompt: string | null;
+  klingPrompts?: string[];
+}
+
 export interface GenerationJob {
   id: string;
   userId: string;
@@ -126,6 +135,8 @@ export interface GenerationJob {
   rawSelfieKey2?: string;
   rawSelfieUrl2?: string;
   targetAspectRatio?: TargetAspectRatio;
+  dryRun?: boolean;
+  dryRunResult?: JobDryRunResult;
   outputUrls: string[];
   thumbnailUrl?: string;
   errorMessage?: string;

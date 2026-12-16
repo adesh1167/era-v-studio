@@ -84,7 +84,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             />
           </div>
           <h1 className="font-display text-3xl tracking-wider uppercase">
-            403 // Access Denied
+            403 Access Denied
           </h1>
           <Alert variant="error">
             {error ||

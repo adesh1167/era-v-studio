@@ -253,7 +253,7 @@ export default function AdminOverviewPage() {
               </div>
               <div className="font-mono text-[11px] text-muted">
                 {data.workerHealth.ok
-                  ? `Latency: ${data.workerHealth.latencyMs}ms // v${data.workerHealth.sharedVersion ?? "0.1.0"}`
+                  ? `Latency: ${data.workerHealth.latencyMs}ms · v${data.workerHealth.sharedVersion ?? "0.1.0"}`
                   : data.workerHealth.error || "Check WORKER_URL configuration"}
               </div>
             </Card>

@@ -72,8 +72,8 @@ export function FaceTargetPicker({
             <Crosshair className="h-3.5 w-3.5" aria-hidden="true" />
             <span>
               {maxSelections === 2
-                ? "Click 2 Faces to Replace (1st = Subject 01, 2nd = Subject 02)"
-                : "Click the Face You Want to Replace"}
+                ? "Tap 2 faces to replace (first, then second)"
+                : "Tap the face you want to replace"}
             </span>
           </span>
           <span className="font-mono text-[10px] text-muted">
@@ -192,9 +192,9 @@ export function FaceTargetPicker({
                     : "border-white/10 bg-surface/80 text-muted"
                 }`}
               >
-                <span className="font-bold">Subject 01</span>
+                <span className="font-bold">Person 1</span>
                 <span>→</span>
-                <span>{slot1Face ? slot1Face.label : "Click a face above"}</span>
+                <span>{slot1Face ? slot1Face.label : "Tap a face above"}</span>
               </span>
 
               {maxSelections === 2 ? (
@@ -205,10 +205,10 @@ export function FaceTargetPicker({
                       : "border-white/10 bg-surface/80 text-muted"
                   }`}
                 >
-                  <span className="font-bold">Subject 02</span>
+                  <span className="font-bold">Person 2</span>
                   <span>→</span>
                   <span>
-                    {slot2Face ? slot2Face.label : "Click 2nd face above"}
+                    {slot2Face ? slot2Face.label : "Tap a second face above"}
                   </span>
                 </span>
               ) : null}
@@ -223,7 +223,7 @@ export function FaceTargetPicker({
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-muted-soft transition hover:border-primary-soft/40 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-light"
           >
             <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
-            <span>Swap 1 ↔ 2</span>
+            <span>Swap order</span>
           </button>
         ) : null}
       </div>

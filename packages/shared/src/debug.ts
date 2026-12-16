@@ -50,8 +50,12 @@ export interface PromptDirectorDebugTrace {
     validUpload: boolean;
     rejectionReason: string | null;
     resolvedSlot: string;
+    baseEditPrompt?: string;
+    sunglassesTargetClause?: string | null;
     fluxPrompts: string[];
+    styleEditPrompts?: string[];
     klingPrompt: string | null;
+    klingPrompts?: string[];
   } | null;
   usageMetadata?: Record<string, unknown> | null;
   latencyMs: number;
@@ -114,6 +118,7 @@ export interface JobDebugTrace {
   userEmail: string;
   templateId: string;
   outputType: OutputType;
+  dryRun?: boolean;
   status: "queued" | "running" | "completed" | "failed" | "dispatch_failed";
   currentStage: string;
   failedStage?: string;

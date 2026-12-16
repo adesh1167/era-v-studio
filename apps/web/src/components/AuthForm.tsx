@@ -41,7 +41,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       const message =
         error instanceof Error
           ? error.message.replace(/^Firebase:\s*/i, "")
-          : "Authentication failed. Please verify your credentials.";
+          : "Sign in failed. Please check your details and try again.";
       setErrorMsg(message);
     } finally {
       setSubmitting(false);
@@ -58,7 +58,7 @@ export function AuthForm({ mode }: AuthFormProps) {
       const message =
         error instanceof Error
           ? error.message.replace(/^Firebase:\s*/i, "")
-          : "Google sign-in failed.";
+          : "Google sign-in failed. Please try again.";
       setErrorMsg(message);
     } finally {
       setSubmitting(false);
@@ -72,12 +72,12 @@ export function AuthForm({ mode }: AuthFormProps) {
           <Flame className="h-5 w-5" aria-hidden="true" />
         </span>
         <h1 className="font-display text-3xl tracking-wide text-foreground">
-          {isSignup ? "CREATE YOUR STUDIO ACCOUNT" : "WELCOME BACK TO ERA V"}
+          {isSignup ? "CREATE YOUR ACCOUNT" : "WELCOME BACK"}
         </h1>
         <p className="text-sm text-muted">
           {isSignup
-            ? "Sign up to generate Era V Farewell selfies and 1080p Chapter transition clips."
-            : "Log in to access your Studio workspace and Media Vault."}
+            ? "Sign up to make Era V Farewell selfies and 1080p videos."
+            : "Log in to open your Studio and your vault."}
         </p>
       </div>
 
@@ -166,7 +166,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             className="min-h-12 w-full rounded-xl border border-white/15 bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-subtle"
           />
           <p className="field-error text-xs text-secondary-soft">
-            Enter a valid email address in the format you@example.com.
+            Enter a valid email, like you@example.com.
           </p>
         </div>
 

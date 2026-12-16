@@ -4,7 +4,7 @@ import { GalleryClient } from "@/components/GalleryClient";
 export const metadata: Metadata = {
   title: "Media Vault",
   description:
-    "Stream your Era V Farewell 1080p transition clips, inspect HD portrait packs, download files, and copy creator share links.",
+    "Watch, download and share your Era V Farewell photos and videos.",
 };
 
 export default function GalleryPage() {

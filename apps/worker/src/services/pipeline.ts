@@ -3,13 +3,17 @@ import os from "node:os";
 import path from "node:path";
 import {
   getTemplatePlacementConfig,
+  inferAspectRatioFromDimensions,
   type ImageGenerationDebugCall,
+  type JobDryRunResult,
   type OutputType,
+  type TemplateAssetAnnotation,
   type VideoGenerationDebugCall,
 } from "@retro-studio/shared";
 import { workerConfig } from "../config";
 import { getLiveTemplateContext } from "./manifestCache";
 import {
+  adaptPromptForModel,
   FalImageProvider,
   FalVideoProvider,
   ModerationRejectionError,
@@ -17,6 +21,7 @@ import {
 import { MockImageProvider, MockVideoProvider } from "../providers/mock";
 import type {
   ImageGenerationDebugMetadata,
+  ImageGenerationResult,
   ImageProvider,
   ProviderErrorWithDebug,
   VideoGenerationDebugMetadata,
@@ -88,6 +93,67 @@ function isRetryableUpstreamError(error: unknown): boolean {
   return !(error instanceof ModerationRejectionError);
 }
 
+function extensionForImageContentType(
+  contentType: string | undefined
+): "jpg" | "webp" | "png" {
+  const normalized = contentType?.trim().toLowerCase() ?? "";
+  if (normalized.includes("jpeg") || normalized.includes("jpg")) {
+    return "jpg";
+  }
+  if (normalized.includes("webp")) {
+    return "webp";
+  }
+  return "png";
+}
+
+function buildTwoPassCoupleAdditionPrompts(params: {
+  baseAnnotation?: TemplateAssetAnnotation;
+  fallbackScene: string;
+  baseCharacterCount: number;
+}): { pass1Prompt: string; pass2Prompt: string } {
+  const { baseAnnotation, fallbackScene, baseCharacterCount } = params;
+  const isPhotorealistic =
+    !baseAnnotation || baseAnnotation.style === "photorealistic";
+  const sceneSummary = baseAnnotation?.sceneSummary || fallbackScene;
+  const lensFeel =
+    baseAnnotation?.cameraGeometry?.lensFeel ||
+    "wide-angle smartphone selfie";
+  const faces = baseAnnotation?.detectedFaces ?? [];
+
+  const originalCastDescriptions = faces
+    .map((f) => `${f.label} in ${f.clothing}`)
+    .join("; ");
+
+  const includeBaseSentence =
+    faces.length > 0
+      ? ` Include all ${faces.length} ${faces.length === 1 ? "person" : "people"} from @image1 with their exact faces, hairstyles and outfits: ${originalCastDescriptions}.`
+      : baseCharacterCount > 0
+        ? ` Include all ${baseCharacterCount} people from @image1 with their exact faces, hairstyles and outfits.`
+        : "";
+
+  const isSelfieScene =
+    lensFeel.toLowerCase().includes("selfie") ||
+    sceneSummary.toLowerCase().includes("selfie");
+  const cameraPhrase = isPhotorealistic
+    ? isSelfieScene
+      ? "Photorealistic wide-angle smartphone selfie"
+      : "Photorealistic 35mm candid photo"
+    : "Stylized game-art illustration matching the exact brushwork and palette of @image1";
+
+  const closerSentence = isPhotorealistic
+    ? `${cameraPhrase}, consistent lighting and color across everyone, natural skin texture, everyone fully in frame.`
+    : `${cameraPhrase}, consistent lighting and color across everyone, cohesive painted texture, everyone fully in frame.`;
+
+  const pass1Total = baseCharacterCount + 1;
+  const pass2Total = baseCharacterCount + 2;
+
+  const pass1Prompt = `Create a new, natural, jolly group ${isSelfieScene ? "selfie " : ""}photo of ${pass1Total} friends. Use the exact background from @image1: ${sceneSummary}.${includeBaseSentence} Add the person from @image2 with their exact face, skin tone and features, wearing their visible outfit. All ${pass1Total} are close together, arms around each other's shoulders, laughing and smiling genuinely, peace signs and thumbs up, relaxed candid friendship energy. ${closerSentence}`;
+
+  const pass2Prompt = `Create a new, natural, jolly group ${isSelfieScene ? "selfie " : ""}photo of ${pass2Total} friends. Use the exact background from @image1: ${sceneSummary}. Include all ${pass1Total} people from @image1 with their exact faces, hairstyles and outfits. Add the person from @image2 with their exact face, skin tone and features, wearing their visible outfit. All ${pass2Total} are close together, arms around each other's shoulders, laughing and smiling genuinely, peace signs and thumbs up, relaxed candid friendship energy. ${closerSentence}`;
+
+  return { pass1Prompt, pass2Prompt };
+}
+
 export async function processJob(jobId: string): Promise<void> {
   if (activeJobs.has(jobId)) {
     console.log(`[pipeline] Job ${jobId} is already running in this instance.`);
@@ -129,12 +195,24 @@ export async function processJob(jobId: string): Promise<void> {
     const template = liveContext.template;
     const baseAnnotation = liveContext.baseAnnotation;
     const destinationAnnotation = liveContext.destinationAnnotation;
-    const targetAspectRatio =
-      job.targetAspectRatio ?? liveContext.targetAspectRatio;
     const baseImageDimensions =
       baseAnnotation?.width && baseAnnotation?.height
         ? { width: baseAnnotation.width, height: baseAnnotation.height }
         : undefined;
+    const targetAspectRatio =
+      (baseImageDimensions
+        ? inferAspectRatioFromDimensions(
+            baseImageDimensions.width,
+            baseImageDimensions.height
+          )
+        : undefined) ??
+      (baseAnnotation?.aspectRatio && baseAnnotation.aspectRatio !== "auto"
+        ? baseAnnotation.aspectRatio
+        : undefined) ??
+      (job.targetAspectRatio && job.targetAspectRatio !== "auto"
+        ? job.targetAspectRatio
+        : undefined) ??
+      liveContext.targetAspectRatio;
     const requestedSlot = job.requestedSlot ?? "auto";
     const placementAction =
       job.placementAction ??
@@ -331,6 +409,65 @@ export async function processJob(jobId: string): Promise<void> {
       );
     }
 
+    // Route Character Addition and Couples Mode (duo_both) to the dedicated
+    // multi-subject/addition model (Nano Banana), keeping FLUX.2 for solo replacement.
+    const useAdditionModel =
+      placementAction === "add" || directorResult.resolvedSlot === "duo_both";
+    const selectedImageModel = useAdditionModel
+      ? workerConfig.falImageAdditionModel
+      : workerConfig.falImageModel;
+
+    if (job.dryRun === true) {
+      const isNanoBanana = selectedImageModel.includes("nano-banana");
+      const adaptedPrompts = directorResult.fluxPrompts.map((p) =>
+        adaptPromptForModel(p, isNanoBanana)
+      );
+      const dryRunResult: JobDryRunResult = {
+        selectedImageModel,
+        resolvedSlot: directorResult.resolvedSlot,
+        prompts: directorResult.fluxPrompts,
+        adaptedPrompts,
+        klingPrompt: directorResult.klingPrompt,
+        ...(directorResult.klingPrompts
+          ? { klingPrompts: directorResult.klingPrompts }
+          : {}),
+      };
+      const completedAt = new Date().toISOString();
+
+      tracer.addEvent({
+        stage: "image_generation",
+        status: "skipped",
+        timestamp: completedAt,
+        details: {
+          dryRun: true,
+          selectedImageModel,
+          promptCount: directorResult.fluxPrompts.length,
+          adaptedPrompts,
+          klingPrompt: directorResult.klingPrompt,
+          klingPrompts: directorResult.klingPrompts ?? null,
+        },
+      });
+
+      await updateJob(job.id, {
+        status: "completed",
+        progress: 100,
+        resolvedSlot: directorResult.resolvedSlot,
+        targetAspectRatio,
+        outputUrls: [],
+        completedAt,
+        warningMessage:
+          "Admin dry run completed — stopped after prompt generation (no images/video generated).",
+        dryRunResult,
+      });
+
+      tracer.markCompleted();
+      await tracer.flush();
+      console.log(
+        `[pipeline] Admin dry run completed for job ${job.id} (${directorResult.fluxPrompts.length} prompt(s), model=${selectedImageModel}).`
+      );
+      return;
+    }
+
     await updateJob(job.id, {
       status: "generating_image",
       progress: 12,
@@ -349,12 +486,17 @@ export async function processJob(jobId: string): Promise<void> {
         ? baseCharacterCount + addedCount
         : baseCharacterCount;
 
-    // Crop customer selfies tightly to head/hair/neck using the Director's face boxes
-    // in BOTH Addition and Replacement modes when an R2 template master exists, so raw
-    // selfie graphic shirts/logos and indoor backgrounds cannot bleed into FLUX.2.
+    // Crop customer selfies tightly to head/hair/neck in Replacement Mode (or when
+    // ENABLE_ADD_HEAD_CROP=true) so raw selfie backgrounds/clothing don't bleed into FLUX.2.
+    // In Addition Mode by default, keep the full <= 1 MP prepared selfie so the image model
+    // sees the customer's natural hair, shoulders, and exact visible outfit.
     let fluxSelfie1Url = preparedSelfie1Url;
     let fluxSelfie2Url = preparedSelfie2Url;
-    if (Boolean(baseAnnotation?.r2Url) && !workerConfig.aiMockMode) {
+    const shouldCropSelfies =
+      Boolean(baseAnnotation?.r2Url) &&
+      !workerConfig.aiMockMode &&
+      (placementAction === "replace" || workerConfig.enableAddHeadCrop);
+    if (shouldCropSelfies) {
       if (preparedSelfie1Buffer && directorResult.selfie1FaceBox) {
         try {
           const headCrop1 = await cropHeadPortraitForAddition({
@@ -428,13 +570,6 @@ export async function processJob(jobId: string): Promise<void> {
       directorResult.resolvedSlot === "duo_both" ? fluxSelfie2Url : undefined,
     ].filter((u): u is string => Boolean(u && u.trim().length > 0));
 
-    // Route Character Addition and Couples Mode (duo_both) to the dedicated
-    // multi-subject/addition model (Nano Banana), keeping FLUX.2 for solo replacement.
-    const useAdditionModel =
-      placementAction === "add" || directorResult.resolvedSlot === "duo_both";
-    const selectedImageModel = useAdditionModel
-      ? workerConfig.falImageAdditionModel
-      : workerConfig.falImageModel;
     const imageProvider = createImageProvider(selectedImageModel);
     console.log(
       `[pipeline] Routed job ${job.id} (placement=${placementAction}, resolvedSlot=${directorResult.resolvedSlot}) to ${imageProvider.name}`
@@ -459,98 +594,253 @@ export async function processJob(jobId: string): Promise<void> {
       },
     });
 
+    const useTwoPassCoupleAddition =
+      placementAction === "add" &&
+      directorResult.resolvedSlot === "duo_both" &&
+      Boolean(baseAnnotation?.r2Url) &&
+      Boolean(fluxSelfie2Url) &&
+      (workerConfig.enableTwoPassCoupleAddition ||
+        process.env.ENABLE_TWO_PASS_COUPLE_ADDITION === "true");
+
+    const runSingleImageAttempt = async (params: {
+      kind: "selfie_pack" | "hero_image";
+      variationIndex: number;
+      attempt: number;
+      imageUrls: string[];
+      prompt: string;
+      seed: number;
+      callPlacementAction?: typeof placementAction;
+      callExpectedTotalPeople?: number;
+      callFrozenCastCount?: number;
+    }) => {
+      const attemptStart = Date.now();
+      try {
+        const res = await imageProvider.generateImage({
+          referenceImageUrl: params.imageUrls[1] ?? fluxSelfie1Url,
+          imageUrls: params.imageUrls,
+          prompt: params.prompt,
+          negativePrompt: template.negativePrompt,
+          variationIndex: params.variationIndex,
+          seed: params.seed,
+          targetAspectRatio,
+          baseImageDimensions,
+          placementAction: params.callPlacementAction,
+          expectedTotalPeople: params.callExpectedTotalPeople,
+          frozenCastCount: params.callFrozenCastCount,
+          workDir: workDir!,
+          gradientFrom: template.gradientFrom,
+          gradientTo: template.gradientTo,
+          accentHex: template.accentHex,
+        });
+        const callDebug: ImageGenerationDebugCall = {
+          kind: params.kind,
+          variationIndex: params.variationIndex,
+          attempt: params.attempt,
+          provider: res.debug?.provider ?? imageProvider.name,
+          model: res.debug?.model ?? selectedImageModel,
+          directorPrompt: res.debug?.directorPrompt ?? params.prompt,
+          finalPrompt: res.debug?.finalPrompt ?? params.prompt,
+          guardrailApplied: res.debug?.guardrailApplied ?? false,
+          requestPayload: res.debug?.requestPayload ?? {},
+          falRequestId: res.debug?.falRequestId ?? null,
+          rawResponse: res.debug?.rawResponse,
+          remoteUrl: res.remoteUrl ?? null,
+          latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
+        };
+        tracer?.addImageGenerationCall(callDebug);
+        return { res, callDebug };
+      } catch (err) {
+        const pDebug = (err as ProviderErrorWithDebug).providerDebug as
+          | ImageGenerationDebugMetadata
+          | undefined;
+        tracer?.addImageGenerationCall({
+          kind: params.kind,
+          variationIndex: params.variationIndex,
+          attempt: params.attempt,
+          provider: pDebug?.provider ?? imageProvider.name,
+          model: pDebug?.model ?? selectedImageModel,
+          directorPrompt: pDebug?.directorPrompt ?? params.prompt,
+          finalPrompt: pDebug?.finalPrompt ?? params.prompt,
+          guardrailApplied: pDebug?.guardrailApplied ?? false,
+          requestPayload: pDebug?.requestPayload ?? {},
+          falRequestId: pDebug?.falRequestId ?? null,
+          rawResponse: pDebug?.rawResponse,
+          latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
+          error: serializeDebugError(err),
+        });
+        throw err;
+      }
+    };
+
+    const generateMasterShotWithOptionalTwoPass = async (params: {
+      kind: "selfie_pack" | "hero_image";
+      variationIndex?: number;
+      masterPrompt: string;
+      seed: number;
+      label: string;
+    }): Promise<{
+      generated: ImageGenerationResult;
+      lastRecordedCall: ImageGenerationDebugCall | null;
+      effectivePrompt: string;
+    }> => {
+      const varIdx = params.variationIndex ?? 0;
+
+      if (!useTwoPassCoupleAddition) {
+        let lastRecordedCall: ImageGenerationDebugCall | null = null;
+        const generated = await withRetry(
+          async (attempt) => {
+            const { res, callDebug } = await runSingleImageAttempt({
+              kind: params.kind,
+              variationIndex: varIdx,
+              attempt,
+              imageUrls: orderedFluxUrls,
+              prompt: params.masterPrompt,
+              seed: params.seed,
+              callPlacementAction: placementAction,
+              callExpectedTotalPeople: expectedTotalPeople,
+              callFrozenCastCount:
+                placementAction === "add" ? baseCharacterCount : undefined,
+            });
+            lastRecordedCall = callDebug;
+            return res;
+          },
+          {
+            maxRetries: 2,
+            baseDelayMs: 1200,
+            label: params.label,
+            shouldRetry: isRetryableUpstreamError,
+          }
+        );
+        return {
+          generated,
+          lastRecordedCall,
+          effectivePrompt: params.masterPrompt,
+        };
+      }
+
+      const { pass1Prompt, pass2Prompt } = buildTwoPassCoupleAdditionPrompts({
+        baseAnnotation,
+        fallbackScene: template.imagePrompt,
+        baseCharacterCount,
+      });
+
+      const pass1Res = await withRetry(
+        async (attempt) => {
+          const { res } = await runSingleImageAttempt({
+            kind: params.kind,
+            variationIndex: varIdx,
+            attempt,
+            imageUrls: [baseAnnotation!.r2Url!, fluxSelfie1Url],
+            prompt: pass1Prompt,
+            seed: params.seed,
+            callPlacementAction: "add",
+            callExpectedTotalPeople: baseCharacterCount + 1,
+            callFrozenCastCount: baseCharacterCount,
+          });
+          return res;
+        },
+        {
+          maxRetries: 2,
+          baseDelayMs: 1200,
+          label: `${params.label}-pass1`,
+          shouldRetry: isRetryableUpstreamError,
+        }
+      );
+
+      const pass1LocalPath =
+        pass1Res.localFilePath ??
+        path.join(workDir!, `couple-pass1-${varIdx}.png`);
+      if (!pass1Res.localFilePath && pass1Res.remoteUrl) {
+        await downloadUrlToFile(pass1Res.remoteUrl, pass1LocalPath);
+      }
+      const pass1Upload = await uploadFileToR2({
+        key: `uploads/raw/${job.userId}/${job.id}-couple-pass1-${varIdx}.png`,
+        filePath: pass1LocalPath,
+        contentType: pass1Res.contentType || "image/png",
+        cacheControl: "private, max-age=86400",
+      });
+
+      tracer?.addEvent({
+        stage: "image_generation",
+        status: "completed",
+        timestamp: new Date().toISOString(),
+        details: {
+          twoPassCoupleAddition: true,
+          variationIndex: varIdx,
+          pass: 1,
+          pass1Url: pass1Upload.publicUrl,
+        },
+      });
+
+      let lastPass2Call: ImageGenerationDebugCall | null = null;
+      const pass2Res = await withRetry(
+        async (attempt) => {
+          const { res, callDebug } = await runSingleImageAttempt({
+            kind: params.kind,
+            variationIndex: varIdx,
+            attempt,
+            imageUrls: [pass1Upload.publicUrl, fluxSelfie2Url!],
+            prompt: pass2Prompt,
+            seed: params.seed + 101,
+            callPlacementAction: "add",
+            callExpectedTotalPeople: baseCharacterCount + 2,
+            callFrozenCastCount: baseCharacterCount + 1,
+          });
+          lastPass2Call = callDebug;
+          return res;
+        },
+        {
+          maxRetries: 2,
+          baseDelayMs: 1200,
+          label: `${params.label}-pass2`,
+          shouldRetry: isRetryableUpstreamError,
+        }
+      );
+
+      return {
+        generated: pass2Res,
+        lastRecordedCall: lastPass2Call,
+        effectivePrompt: pass2Prompt,
+      };
+    };
+
     if (job.outputType === "selfie_pack") {
-      const SELFIE_PACK_COUNT = 5;
-      const MIN_SELFIE_PACK_SUCCESS = 3;
-      const selfieProgressSteps = [25, 40, 55, 70, 85];
+      const SELFIE_PACK_COUNT = 3;
+      const MIN_SELFIE_PACK_SUCCESS = 2;
+      const selfieProgressSteps = [35, 65, 90];
       let settledCount = 0;
 
-      const generateSelfieVariation = async (i: number): Promise<string> => {
+      const generateIndependentVariation = async (i: number): Promise<string> => {
         const prompt =
           directorResult.fluxPrompts[i] ?? directorResult.fluxPrompts[0];
-        let lastRecordedCall: ImageGenerationDebugCall | null = null;
+        const seed = 12000 + i * 733;
 
         try {
-          const generated = await withRetry(
-            async (attempt) => {
-              const attemptStart = Date.now();
-              try {
-                const res = await imageProvider.generateImage({
-                  referenceImageUrl: fluxSelfie1Url,
-                  imageUrls: orderedFluxUrls,
-                  prompt,
-                  negativePrompt: template.negativePrompt,
-                  variationIndex: i,
-                  seed: 12000 + i * 733,
-                  targetAspectRatio,
-                  baseImageDimensions,
-                  placementAction,
-                  expectedTotalPeople,
-                  frozenCastCount:
-                    placementAction === "add" ? baseCharacterCount : undefined,
-                  workDir: workDir!,
-                  gradientFrom: template.gradientFrom,
-                  gradientTo: template.gradientTo,
-                  accentHex: template.accentHex,
-                });
-                const callDebug: ImageGenerationDebugCall = {
-                  kind: "selfie_pack",
-                  variationIndex: i,
-                  attempt,
-                  provider: res.debug?.provider ?? imageProvider.name,
-                  model: res.debug?.model ?? selectedImageModel,
-                  directorPrompt: res.debug?.directorPrompt ?? prompt,
-                  finalPrompt: res.debug?.finalPrompt ?? prompt,
-                  guardrailApplied: res.debug?.guardrailApplied ?? false,
-                  requestPayload: res.debug?.requestPayload ?? {},
-                  falRequestId: res.debug?.falRequestId ?? null,
-                  rawResponse: res.debug?.rawResponse,
-                  remoteUrl: res.remoteUrl ?? null,
-                  latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
-                };
-                lastRecordedCall = callDebug;
-                tracer?.addImageGenerationCall(callDebug);
-                return res;
-              } catch (err) {
-                const pDebug = (err as ProviderErrorWithDebug).providerDebug as
-                  | ImageGenerationDebugMetadata
-                  | undefined;
-                tracer?.addImageGenerationCall({
-                  kind: "selfie_pack",
-                  variationIndex: i,
-                  attempt,
-                  provider: pDebug?.provider ?? imageProvider.name,
-                  model: pDebug?.model ?? selectedImageModel,
-                  directorPrompt: pDebug?.directorPrompt ?? prompt,
-                  finalPrompt: pDebug?.finalPrompt ?? prompt,
-                  guardrailApplied: pDebug?.guardrailApplied ?? false,
-                  requestPayload: pDebug?.requestPayload ?? {},
-                  falRequestId: pDebug?.falRequestId ?? null,
-                  rawResponse: pDebug?.rawResponse,
-                  latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
-                  error: serializeDebugError(err),
-                });
-                throw err;
-              }
-            },
-            {
-              maxRetries: 2,
-              baseDelayMs: 1200,
-              label: `image-${i + 1}`,
-              shouldRetry: isRetryableUpstreamError,
-            }
-          );
+          const masterRes = await generateMasterShotWithOptionalTwoPass({
+            kind: "selfie_pack",
+            variationIndex: i,
+            masterPrompt: prompt,
+            seed,
+            label: `image-${i + 1}`,
+          });
 
+          let lastCall: ImageGenerationDebugCall | null =
+            masterRes.lastRecordedCall;
+          const imgExt = extensionForImageContentType(
+            masterRes.generated.contentType
+          );
           const localPath =
-            generated.localFilePath ??
-            path.join(workDir!, `selfie-${i + 1}.png`);
-          if (!generated.localFilePath && generated.remoteUrl) {
-            await downloadUrlToFile(generated.remoteUrl, localPath);
+            masterRes.generated.localFilePath ??
+            path.join(workDir!, `selfie-${i + 1}.${imgExt}`);
+          if (
+            !masterRes.generated.localFilePath &&
+            masterRes.generated.remoteUrl
+          ) {
+            await downloadUrlToFile(masterRes.generated.remoteUrl, localPath);
           }
 
-          // Addition Mode QA check: verify expected headcount, zero duplication, and preserved background.
-          // Always log telemetry; only trigger a second fal.ai retry when ENABLE_ADD_QA_RETRY=true.
           if (
+            i === 0 &&
             placementAction === "add" &&
             !workerConfig.aiMockMode &&
             baseCharacterCount >= 1
@@ -560,6 +850,7 @@ export async function processJob(jobId: string): Promise<void> {
               imageBuffer: firstBuffer,
               expectedPersonCount: expectedTotalPeople,
               baseCharacterCount,
+              sceneSummary: baseAnnotation?.sceneSummary,
             });
             if (qa) {
               tracer?.addEvent({
@@ -567,7 +858,7 @@ export async function processJob(jobId: string): Promise<void> {
                 status: qa.passed ? "completed" : "failed",
                 timestamp: new Date().toISOString(),
                 details: {
-                  qaCheckForVariation: i,
+                  qaCheckForVariation: 0,
                   passed: qa.passed,
                   detectedPersonCount: qa.detectedPersonCount,
                   expectedPersonCount: qa.expectedPersonCount,
@@ -580,14 +871,14 @@ export async function processJob(jobId: string): Promise<void> {
             }
             if (qa && !qa.passed && process.env.ENABLE_ADD_QA_RETRY === "true") {
               console.warn(
-                `[pipeline] Add-mode QA failed on selfie-${i + 1} for job ${job.id} (detected=${qa.detectedPersonCount}/${qa.expectedPersonCount}, dup=${qa.hasDuplicatePerson}, bg=${qa.backgroundPreserved}): ${qa.issueSummary ?? "retrying"}`
+                `[pipeline] Add-mode QA failed on selfie-1 for job ${job.id} (detected=${qa.detectedPersonCount}/${qa.expectedPersonCount}, dup=${qa.hasDuplicatePerson}, bg=${qa.backgroundPreserved}): ${qa.issueSummary ?? "retrying"}`
               );
               tracer?.addEvent({
                 stage: "image_generation",
                 status: "started",
                 timestamp: new Date().toISOString(),
                 details: {
-                  qaRetryForVariation: i,
+                  qaRetryForVariation: 0,
                   detectedPersonCount: qa.detectedPersonCount,
                   expectedPersonCount: qa.expectedPersonCount,
                   hasDuplicatePerson: qa.hasDuplicatePerson,
@@ -596,53 +887,29 @@ export async function processJob(jobId: string): Promise<void> {
                 },
               });
               try {
-                const correctivePrompt = `${prompt} FINAL VERIFICATION: Keep @image1 as the base image with all ${baseCharacterCount} original @image1 characters and exact background landmarks 100% untouched, place the ${addedCount} newly added person(s) naturally into the open left/right space flanking them, and ensure the final result is a realistic group photo of all ${expectedTotalPeople} distinct people with zero replacement and zero duplicate faces.`;
-                const retryStart = Date.now();
-                const retryRes = await imageProvider.generateImage({
-                  referenceImageUrl: fluxSelfie1Url,
-                  imageUrls: orderedFluxUrls,
-                  prompt: correctivePrompt,
-                  negativePrompt: template.negativePrompt,
-                  variationIndex: i,
-                  seed: 12000 + i * 733 + 7919,
-                  targetAspectRatio,
-                  baseImageDimensions,
-                  placementAction,
-                  expectedTotalPeople,
-                  frozenCastCount: baseCharacterCount,
-                  workDir: workDir!,
-                  gradientFrom: template.gradientFrom,
-                  gradientTo: template.gradientTo,
-                  accentHex: template.accentHex,
-                });
-                const retryCallDebug: ImageGenerationDebugCall = {
-                  kind: "selfie_pack",
-                  variationIndex: i,
-                  attempt: 99,
-                  provider: retryRes.debug?.provider ?? imageProvider.name,
-                  model: retryRes.debug?.model ?? selectedImageModel,
-                  directorPrompt:
-                    retryRes.debug?.directorPrompt ?? correctivePrompt,
-                  finalPrompt: retryRes.debug?.finalPrompt ?? correctivePrompt,
-                  guardrailApplied: retryRes.debug?.guardrailApplied ?? false,
-                  requestPayload: retryRes.debug?.requestPayload ?? {},
-                  falRequestId: retryRes.debug?.falRequestId ?? null,
-                  rawResponse: retryRes.debug?.rawResponse,
-                  remoteUrl: retryRes.remoteUrl ?? null,
-                  latencyMs:
-                    retryRes.debug?.latencyMs ?? Date.now() - retryStart,
-                };
-                tracer?.addImageGenerationCall(retryCallDebug);
+                const correctivePrompt = `${masterRes.effectivePrompt} Ensure all ${expectedTotalPeople} people are close together with every face clearly visible and everyone fully in frame, using the exact background from @image1.`;
+                const { res: retryRes, callDebug: retryCallDebug } =
+                  await runSingleImageAttempt({
+                    kind: "selfie_pack",
+                    variationIndex: 0,
+                    attempt: 99,
+                    imageUrls: orderedFluxUrls,
+                    prompt: correctivePrompt,
+                    seed: seed + 7919,
+                    callPlacementAction: placementAction,
+                    callExpectedTotalPeople: expectedTotalPeople,
+                    callFrozenCastCount: baseCharacterCount,
+                  });
                 if (retryRes.remoteUrl) {
                   await withRetry(
                     () => downloadUrlToFile(retryRes.remoteUrl!, localPath),
                     {
                       maxRetries: 3,
                       baseDelayMs: 1000,
-                      label: `qa-retry-download-${i + 1}`,
+                      label: "qa-retry-download-1",
                     }
                   );
-                  lastRecordedCall = retryCallDebug;
+                  lastCall = retryCallDebug;
                 }
               } catch (qaRetryErr) {
                 const errMsg =
@@ -650,7 +917,7 @@ export async function processJob(jobId: string): Promise<void> {
                     ? qaRetryErr.message
                     : String(qaRetryErr);
                 console.warn(
-                  `[pipeline] Non-fatal Add-mode QA retry failed on selfie-${i + 1} for job ${job.id}; keeping initial render:`,
+                  `[pipeline] Non-fatal Add-mode QA retry failed on selfie-1 for job ${job.id}; keeping initial render:`,
                   errMsg
                 );
                 tracer?.addEvent({
@@ -658,7 +925,7 @@ export async function processJob(jobId: string): Promise<void> {
                   status: "failed",
                   timestamp: new Date().toISOString(),
                   details: {
-                    qaRetryFailedForVariation: i,
+                    qaRetryFailedForVariation: 0,
                     error: errMsg,
                   },
                 });
@@ -666,17 +933,16 @@ export async function processJob(jobId: string): Promise<void> {
             }
           }
 
-          const r2Key = `outputs/${job.userId}/${job.id}/selfie-${i + 1}.png`;
+          const r2Key = `outputs/${job.userId}/${job.id}/selfie-${i + 1}.${imgExt}`;
           const uploaded = await uploadFileToR2({
             key: r2Key,
             filePath: localPath,
-            contentType: generated.contentType || "image/png",
+            contentType: masterRes.generated.contentType || "image/png",
           });
 
-          if (lastRecordedCall !== null) {
-            const callRef = lastRecordedCall as ImageGenerationDebugCall;
-            callRef.r2Key = r2Key;
-            callRef.uploadedUrl = uploaded.publicUrl;
+          if (lastCall !== null) {
+            lastCall.r2Key = r2Key;
+            lastCall.uploadedUrl = uploaded.publicUrl;
           }
 
           return uploaded.publicUrl;
@@ -685,7 +951,7 @@ export async function processJob(jobId: string): Promise<void> {
           const nextProgress =
             selfieProgressSteps[
               Math.min(settledCount - 1, selfieProgressSteps.length - 1)
-            ] ?? 85;
+            ] ?? 90;
           try {
             await updateJob(job.id, { progress: nextProgress });
           } catch (progressErr) {
@@ -697,22 +963,25 @@ export async function processJob(jobId: string): Promise<void> {
         }
       };
 
+      const variationIndices = [0, 1, 2];
       const settledResults = await Promise.allSettled(
-        Array.from({ length: SELFIE_PACK_COUNT }, (_, i) =>
-          generateSelfieVariation(i)
-        )
+        variationIndices.map((i) => generateIndependentVariation(i))
       );
 
       const outputUrls: string[] = [];
       const failedVariations: Array<{ index: number; error: unknown }> = [];
 
-      settledResults.forEach((result, i) => {
+      settledResults.forEach((result, offset) => {
+        const variationIndex = variationIndices[offset];
         if (result.status === "fulfilled") {
           outputUrls.push(result.value);
         } else {
-          failedVariations.push({ index: i, error: result.reason });
+          failedVariations.push({
+            index: variationIndex,
+            error: result.reason,
+          });
           console.warn(
-            `[pipeline] selfie-${i + 1} failed for job ${job.id}:`,
+            `[pipeline] selfie-${variationIndex + 1} failed for job ${job.id}:`,
             result.reason instanceof Error
               ? result.reason.message
               : result.reason
@@ -753,20 +1022,16 @@ export async function processJob(jobId: string): Promise<void> {
       }
 
       // Partial-success credit policy:
-      // 5/5 -> full delivery, 0 refund
-      // 4/5 -> deliver 4 images, 0 credit refund
-      // 3/5 -> deliver 3 images, 1 credit partial refund
+      // 3/3 -> full delivery, 0 refund
+      // 2/3 -> deliver 2 images, 1 credit partial refund
       const failedCount = SELFIE_PACK_COUNT - outputUrls.length;
       let partialRefundCredits = 0;
       let warningMessage: string | undefined;
 
-      if (outputUrls.length === 4) {
-        warningMessage =
-          "4 of 5 portraits generated; 1 variation encountered an upstream error.";
-      } else if (outputUrls.length === 3) {
+      if (outputUrls.length === 2) {
         partialRefundCredits = 1;
         warningMessage =
-          "3 of 5 portraits generated; 2 variations encountered an upstream error. 1 credit has been automatically refunded.";
+          "2 of 3 portraits generated; 1 variation encountered an upstream error. 1 credit has been automatically refunded.";
       }
 
       const completedAt = new Date().toISOString();
@@ -813,81 +1078,19 @@ export async function processJob(jobId: string): Promise<void> {
     }
 
     // Video jobs: generate 1 stylized hero image first
-    const heroPrompt = directorResult.fluxPrompts[0];
-    let lastHeroCall: ImageGenerationDebugCall | null = null;
-    const heroResult = await withRetry(
-      async (attempt) => {
-        const attemptStart = Date.now();
-        try {
-          const res = await imageProvider.generateImage({
-            referenceImageUrl: fluxSelfie1Url,
-            imageUrls: orderedFluxUrls,
-            prompt: heroPrompt,
-            negativePrompt: template.negativePrompt,
-            variationIndex: 0,
-            seed: 42424,
-            targetAspectRatio,
-            baseImageDimensions,
-            placementAction,
-            expectedTotalPeople,
-            frozenCastCount:
-              placementAction === "add" ? baseCharacterCount : undefined,
-            workDir: workDir!,
-            gradientFrom: template.gradientFrom,
-            gradientTo: template.gradientTo,
-            accentHex: template.accentHex,
-          });
-          const callDebug: ImageGenerationDebugCall = {
-            kind: "hero_image",
-            variationIndex: 0,
-            attempt,
-            provider: res.debug?.provider ?? imageProvider.name,
-            model: res.debug?.model ?? selectedImageModel,
-            directorPrompt: res.debug?.directorPrompt ?? heroPrompt,
-            finalPrompt: res.debug?.finalPrompt ?? heroPrompt,
-            guardrailApplied: res.debug?.guardrailApplied ?? false,
-            requestPayload: res.debug?.requestPayload ?? {},
-            falRequestId: res.debug?.falRequestId ?? null,
-            rawResponse: res.debug?.rawResponse,
-            remoteUrl: res.remoteUrl ?? null,
-            latencyMs: res.debug?.latencyMs ?? Date.now() - attemptStart,
-          };
-          lastHeroCall = callDebug;
-          tracer?.addImageGenerationCall(callDebug);
-          return res;
-        } catch (err) {
-          const pDebug = (err as ProviderErrorWithDebug).providerDebug as
-            | ImageGenerationDebugMetadata
-            | undefined;
-          tracer?.addImageGenerationCall({
-            kind: "hero_image",
-            variationIndex: 0,
-            attempt,
-            provider: pDebug?.provider ?? imageProvider.name,
-            model: pDebug?.model ?? selectedImageModel,
-            directorPrompt: pDebug?.directorPrompt ?? heroPrompt,
-            finalPrompt: pDebug?.finalPrompt ?? heroPrompt,
-            guardrailApplied: pDebug?.guardrailApplied ?? false,
-            requestPayload: pDebug?.requestPayload ?? {},
-            falRequestId: pDebug?.falRequestId ?? null,
-            rawResponse: pDebug?.rawResponse,
-            latencyMs: pDebug?.latencyMs ?? Date.now() - attemptStart,
-            error: serializeDebugError(err),
-          });
-          await tracer?.flush();
-          throw err;
-        }
-      },
-      {
-        maxRetries: 2,
-        baseDelayMs: 1200,
-        label: "hero-image",
-        shouldRetry: isRetryableUpstreamError,
-      }
-    );
+    const heroMasterRes = await generateMasterShotWithOptionalTwoPass({
+      kind: "hero_image",
+      masterPrompt: directorResult.fluxPrompts[0],
+      seed: 42424,
+      label: "hero-image",
+    });
+    const heroResult = heroMasterRes.generated;
+    let lastHeroCall: ImageGenerationDebugCall | null =
+      heroMasterRes.lastRecordedCall;
 
+    const heroExt = extensionForImageContentType(heroResult.contentType);
     const heroLocalPath =
-      heroResult.localFilePath ?? path.join(workDir, "hero.png");
+      heroResult.localFilePath ?? path.join(workDir, `hero.${heroExt}`);
     if (!heroResult.localFilePath && heroResult.remoteUrl) {
       await downloadUrlToFile(heroResult.remoteUrl, heroLocalPath);
     }
@@ -902,6 +1105,7 @@ export async function processJob(jobId: string): Promise<void> {
         imageBuffer: heroBuffer,
         expectedPersonCount: expectedTotalPeople,
         baseCharacterCount,
+        sceneSummary: baseAnnotation?.sceneSummary,
       });
       if (heroQa && !heroQa.passed) {
         console.warn(
@@ -921,41 +1125,19 @@ export async function processJob(jobId: string): Promise<void> {
           },
         });
         try {
-          const correctiveHeroPrompt = `${heroPrompt} FINAL VERIFICATION: Keep @image1 as the base image with all ${baseCharacterCount} original @image1 characters and exact background landmarks 100% untouched, place the ${addedCount} newly added person(s) naturally into the open left/right space flanking them, and ensure the final result is a realistic group photo of all ${expectedTotalPeople} distinct people with zero replacement and zero duplicate faces.`;
-          const retryStart = Date.now();
-          const retryHero = await imageProvider.generateImage({
-            referenceImageUrl: fluxSelfie1Url,
-            imageUrls: orderedFluxUrls,
-            prompt: correctiveHeroPrompt,
-            negativePrompt: template.negativePrompt,
-            variationIndex: 0,
-            seed: 42424 + 7919,
-            targetAspectRatio,
-            baseImageDimensions,
-            placementAction,
-            expectedTotalPeople,
-            frozenCastCount: baseCharacterCount,
-            workDir: workDir!,
-            gradientFrom: template.gradientFrom,
-            gradientTo: template.gradientTo,
-            accentHex: template.accentHex,
-          });
-          const retryHeroDebug: ImageGenerationDebugCall = {
-            kind: "hero_image",
-            variationIndex: 0,
-            attempt: 99,
-            provider: retryHero.debug?.provider ?? imageProvider.name,
-            model: retryHero.debug?.model ?? selectedImageModel,
-            directorPrompt: retryHero.debug?.directorPrompt ?? correctiveHeroPrompt,
-            finalPrompt: retryHero.debug?.finalPrompt ?? correctiveHeroPrompt,
-            guardrailApplied: retryHero.debug?.guardrailApplied ?? false,
-            requestPayload: retryHero.debug?.requestPayload ?? {},
-            falRequestId: retryHero.debug?.falRequestId ?? null,
-            rawResponse: retryHero.debug?.rawResponse,
-            remoteUrl: retryHero.remoteUrl ?? null,
-            latencyMs: retryHero.debug?.latencyMs ?? Date.now() - retryStart,
-          };
-          tracer.addImageGenerationCall(retryHeroDebug);
+          const correctiveHeroPrompt = `${heroMasterRes.effectivePrompt} Ensure all ${expectedTotalPeople} people are close together with every face clearly visible and everyone fully in frame, using the exact background from @image1.`;
+          const { res: retryHero, callDebug: retryHeroDebug } =
+            await runSingleImageAttempt({
+              kind: "hero_image",
+              variationIndex: 0,
+              attempt: 99,
+              imageUrls: orderedFluxUrls,
+              prompt: correctiveHeroPrompt,
+              seed: 42424 + 7919,
+              callPlacementAction: placementAction,
+              callExpectedTotalPeople: expectedTotalPeople,
+              callFrozenCastCount: baseCharacterCount,
+            });
           if (retryHero.remoteUrl) {
             await withRetry(
               () => downloadUrlToFile(retryHero.remoteUrl!, heroLocalPath),
@@ -969,7 +1151,9 @@ export async function processJob(jobId: string): Promise<void> {
           }
         } catch (qaRetryErr) {
           const errMsg =
-            qaRetryErr instanceof Error ? qaRetryErr.message : String(qaRetryErr);
+            qaRetryErr instanceof Error
+              ? qaRetryErr.message
+              : String(qaRetryErr);
           console.warn(
             `[pipeline] Non-fatal Add-mode hero QA retry failed for job ${job.id}; keeping initial hero:`,
             errMsg
@@ -987,7 +1171,7 @@ export async function processJob(jobId: string): Promise<void> {
       }
     }
 
-    const heroR2Key = `outputs/${job.userId}/${job.id}/hero.png`;
+    const heroR2Key = `outputs/${job.userId}/${job.id}/hero.${heroExt}`;
     const heroUpload = await uploadFileToR2({
       key: heroR2Key,
       filePath: heroLocalPath,
@@ -1032,21 +1216,47 @@ export async function processJob(jobId: string): Promise<void> {
     });
 
     const clipDurations = getClipDurations(job.outputType);
-    const videoPrompt =
-      directorResult.klingPrompt || template.videoMotionPrompt;
+    const clipPrompts =
+      directorResult.klingPrompts && directorResult.klingPrompts.length > 0
+        ? directorResult.klingPrompts
+        : [directorResult.klingPrompt || template.videoMotionPrompt];
     const clipPaths: string[] = [];
     let currentFrameUrl = heroUpload.publicUrl;
 
     for (let i = 0; i < clipDurations.length; i++) {
       const durationSeconds = clipDurations[i];
-      // Ordered Kling image_urls: [startHeroOrFrame, destinationScene?, selfie1, selfie2?]
-      const klingReferenceUrls = [
-        currentFrameUrl,
-        destinationAnnotation?.r2Url,
-        fluxSelfie1Url,
+      const clipVideoPrompt =
+        clipPrompts[i] ||
+        clipPrompts[0] ||
+        directorResult.klingPrompt ||
+        template.videoMotionPrompt;
+
+      // Omit destination image on video_5s (World A farewell only) and on video_30s Act 1
+      // (World A send-off ending on open sky) so World B never bleeds into the farewell scene.
+      const includeDestinationForClip =
+        Boolean(destinationAnnotation?.r2Url) &&
+        job.outputType !== "video_5s" &&
+        !(job.outputType === "video_30s" && i === 0);
+
+      // Always pass the original customer selfie image(s) (uncropped <=1MP WebP or raw fallback)
+      // as ground-truth facial identity references so the video prompt's Image 2 / Image 3 / Image 4
+      // references match the customer's full original photo.
+      const videoSelfie1Url = preparedSelfie1Url || rawSelfie1Url;
+      const videoSelfie2Url =
         directorResult.resolvedSlot === "duo_both"
-          ? fluxSelfie2Url
-          : undefined,
+          ? preparedSelfie2Url || rawSelfie2Url
+          : undefined;
+
+      // Ordered video reference_image_urls:
+      // Image 1 = startHeroOrFrame
+      // Image 2 = destinationScene (when included), else original customer selfie 1
+      // Image 3 = original customer selfie 1 (when destination included), else original customer selfie 2 (duo_both)
+      // Image 4 = original customer selfie 2 (duo_both when destination included)
+      const videoReferenceUrls = [
+        currentFrameUrl,
+        includeDestinationForClip ? destinationAnnotation?.r2Url : undefined,
+        videoSelfie1Url,
+        videoSelfie2Url,
       ].filter((u): u is string => Boolean(u && u.trim().length > 0));
 
       let lastVideoCall: VideoGenerationDebugCall | null = null;
@@ -1057,8 +1267,8 @@ export async function processJob(jobId: string): Promise<void> {
             const res = await videoProvider.generateVideo({
               imageUrl: currentFrameUrl,
               startImageUrl: currentFrameUrl,
-              referenceImageUrls: klingReferenceUrls,
-              prompt: videoPrompt,
+              referenceImageUrls: videoReferenceUrls,
+              prompt: clipVideoPrompt,
               durationSeconds,
               resolution: workerConfig.falVideoResolution,
               targetAspectRatio,

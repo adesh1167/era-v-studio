@@ -35,7 +35,7 @@ export function MaintenanceBanner() {
 
   const message =
     status.maintenanceBanner ||
-    "Studio job generation is temporarily paused for maintenance. Existing renders remain accessible in your Media Vault.";
+    "The Studio is paused for a short while for maintenance. Your saved files are still in your vault.";
 
   return (
     <div

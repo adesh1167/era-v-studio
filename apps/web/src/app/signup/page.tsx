@@ -4,7 +4,7 @@ import { AuthForm } from "@/components/AuthForm";
 export const metadata: Metadata = {
   title: "Sign Up",
   description:
-    "Create an Era V Studio account and turn your selfies into West Coast Era V Farewell tribute art.",
+    "Create an Era V Studio account and turn your selfies into Era V Farewell tributes.",
 };
 
 export default function SignupPage() {
