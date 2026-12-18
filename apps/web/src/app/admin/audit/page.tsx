@@ -1,11 +1,30 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { RefreshCw, X } from "lucide-react";
 import type { AdminAuditLog } from "@retro-studio/shared";
-import { Alert, Badge, Button, Card } from "@/components/ui";
+import { Alert, Badge, Button, Card, PaginationControls } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { formatJobDate } from "@/lib/jobs";
+import { matchesDateRange, paginateItems } from "@/lib/pagination";
+
+const AUDIT_PAGE_SIZE = 20;
+
+function formatAuditTarget(entry: AdminAuditLog): string {
+  if (entry.targetType === "team") {
+    const afterEmail =
+      entry.after && typeof entry.after.email === "string"
+        ? entry.after.email.trim()
+        : "";
+    const beforeEmail =
+      entry.before && typeof entry.before.email === "string"
+        ? entry.before.email.trim()
+        : "";
+    const email = afterEmail || beforeEmail;
+    return `team:${email || entry.targetId}`;
+  }
+  return `${entry.targetType}:${entry.targetId}`;
+}
 
 export default function AdminAuditLogPage() {
   const { adminFetch } = useAdmin();
@@ -13,6 +32,10 @@ export default function AdminAuditLogPage() {
   const [scopedToSelf, setScopedToSelf] = useState(false);
   const [actionFilter, setActionFilter] = useState("");
   const [actorFilter, setActorFilter] = useState("");
+  const [searchFilter, setSearchFilter] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [page, setPage] = useState(1);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +96,34 @@ export default function AdminAuditLogPage() {
     };
   }, [actionFilter, actorFilter, adminFetch]);
 
+  const filteredLogs = useMemo(() => {
+    const q = searchFilter.trim().toLowerCase();
+    return logs.filter((entry) => {
+      if (!matchesDateRange(entry.createdAt, fromDate, toDate)) return false;
+      if (!q) return true;
+      const targetText = formatAuditTarget(entry).toLowerCase();
+      return (
+        targetText.includes(q) ||
+        entry.reason.toLowerCase().includes(q) ||
+        entry.action.toLowerCase().includes(q) ||
+        entry.actorEmail.toLowerCase().includes(q)
+      );
+    });
+  }, [logs, searchFilter, fromDate, toDate]);
+
+  const paginated = useMemo(
+    () => paginateItems(filteredLogs, page, AUDIT_PAGE_SIZE),
+    [filteredLogs, page]
+  );
+
+  const hasActiveFilters = Boolean(
+    actionFilter.trim() ||
+      actorFilter.trim() ||
+      searchFilter.trim() ||
+      fromDate ||
+      toDate
+  );
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -100,23 +151,81 @@ export default function AdminAuditLogPage() {
         </Button>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
         <input
           type="search"
           value={actionFilter}
-          onChange={(e) => setActionFilter(e.target.value)}
-          placeholder="Filter by action (e.g., job.refund, credits.adjust)..."
+          onChange={(e) => {
+            setActionFilter(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Action (e.g. job.refund)..."
           aria-label="Filter by action"
-          className="h-10 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
         />
         <input
           type="search"
           value={actorFilter}
-          onChange={(e) => setActorFilter(e.target.value)}
-          placeholder="Filter by actor email or UID..."
+          onChange={(e) => {
+            setActorFilter(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Actor email or UID..."
           aria-label="Filter by actor"
-          className="h-10 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
         />
+        <input
+          type="search"
+          value={searchFilter}
+          onChange={(e) => {
+            setSearchFilter(e.target.value);
+            setPage(1);
+          }}
+          placeholder="Target or reason..."
+          aria-label="Search target or reason"
+          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+        />
+        <input
+          type="date"
+          value={fromDate}
+          onChange={(e) => {
+            setFromDate(e.target.value);
+            setPage(1);
+          }}
+          aria-label="From date"
+          title="From date"
+          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+        />
+        <input
+          type="date"
+          value={toDate}
+          onChange={(e) => {
+            setToDate(e.target.value);
+            setPage(1);
+          }}
+          aria-label="To date"
+          title="To date"
+          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+        />
+        {hasActiveFilters ? (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Clear filters"
+            title="Clear filters"
+            onClick={() => {
+              setActionFilter("");
+              setActorFilter("");
+              setSearchFilter("");
+              setFromDate("");
+              setToDate("");
+              setPage(1);
+            }}
+            className="h-10 w-10 shrink-0"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
@@ -146,14 +255,14 @@ export default function AdminAuditLogPage() {
                     Loading audit log...
                   </td>
                 </tr>
-              ) : logs.length === 0 ? (
+              ) : paginated.items.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-muted">
                     No matching audit entries.
                   </td>
                 </tr>
               ) : (
-                logs.map((entry) => {
+                paginated.items.map((entry) => {
                   const expanded = expandedId === entry.id;
                   return (
                     <tr key={entry.id}>
@@ -174,7 +283,7 @@ export default function AdminAuditLogPage() {
                         </Badge>
                       </td>
                       <td className="font-mono text-xs text-muted-soft">
-                        {entry.targetType}:{entry.targetId}
+                        {formatAuditTarget(entry)}
                       </td>
                       <td className="max-w-xs text-xs text-muted-soft">
                         {entry.reason}
@@ -206,6 +315,14 @@ export default function AdminAuditLogPage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          currentPage={paginated.page}
+          totalItems={paginated.totalItems}
+          pageSize={AUDIT_PAGE_SIZE}
+          onPageChange={setPage}
+          itemLabel="audit entries"
+          className="px-2 pb-1"
+        />
       </Card>
     </div>
   );

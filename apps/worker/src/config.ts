@@ -86,7 +86,7 @@ export const workerConfig = {
   },
   email: {
     transport: parseEmailTransport(process.env.EMAIL_TRANSPORT),
-    fromName: process.env.EMAIL_FROM_NAME?.trim() || "Neon Coast Studio",
+    fromName: process.env.EMAIL_FROM_NAME?.trim() || "Era V Studio",
     fromAddress: process.env.EMAIL_FROM_ADDRESS?.trim() || "",
     dashboardUrl:
       process.env.APP_DASHBOARD_URL?.trim() || "http://localhost:3000/gallery",

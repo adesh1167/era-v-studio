@@ -4,23 +4,35 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Clapperboard, Coins, LogOut, Menu, ShieldCheck, X } from "lucide-react";
+import {
+  Clapperboard,
+  Coins,
+  Home,
+  Images,
+  LogIn,
+  LogOut,
+  Mail,
+  Menu,
+  ShieldCheck,
+  X,
+} from "lucide-react";
 import { Button, ButtonLink } from "@/components/ui";
 import { useAuth } from "./AuthProvider";
+import { BrandMark } from "./BrandMark";
 
 const NAV_ITEMS = [
-  { href: "/studio", label: "Studio" },
-  { href: "/gallery", label: "Media Vault" },
-  { href: "/pricing", label: "Credits" },
+  { href: "/studio", label: "Studio", icon: Clapperboard },
+  { href: "/gallery", label: "Media Vault", icon: Images },
+  { href: "/pricing", label: "Credits", icon: Coins },
 ];
 
 export function SiteHeader() {
   const pathname = usePathname();
   const { user, profile, adminRole, loading, signOutUser } = useAuth();
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const navItems =
     !loading && user && adminRole
-      ? [...NAV_ITEMS, { href: "/admin", label: "Admin" }]
+      ? [...NAV_ITEMS, { href: "/admin", label: "Admin", icon: ShieldCheck }]
       : NAV_ITEMS;
 
   return (
@@ -30,11 +42,8 @@ export function SiteHeader() {
           href="/"
           className="group flex min-w-0 items-center gap-2.5 text-foreground transition-opacity hover:opacity-90 sm:gap-3"
         >
-          <span className="hud-glow-card flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-primary-soft/40 bg-gradient-to-br from-gradient-from/25 via-surface to-gradient-to/25">
-            <Clapperboard
-              className="h-4 w-4 text-primary transition-transform group-hover:scale-105"
-              aria-hidden="true"
-            />
+          <span className="hud-glow-card flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
+            <BrandMark className="h-9 w-9 transition-transform group-hover:scale-105" />
           </span>
           <div className="flex min-w-0 flex-col leading-none">
             <span className="font-display truncate text-xl tracking-wider text-foreground">
@@ -104,16 +113,6 @@ export function SiteHeader() {
               >
                 Open Studio
               </ButtonLink>
-              <Button
-                variant="secondary"
-                size="xs"
-                onClick={() => void signOutUser()}
-                aria-label="Sign out"
-                className="hidden min-h-8 shrink-0 px-2.5 py-2 font-medium normal-case md:inline-flex"
-              >
-                <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden lg:inline">Sign out</span>
-              </Button>
             </>
           ) : (
             <>
@@ -139,12 +138,12 @@ export function SiteHeader() {
           <Button
             variant="secondary"
             size="icon"
-            onClick={() => setMobileOpen((prev) => !prev)}
-            aria-expanded={mobileOpen}
-            aria-label={mobileOpen ? "Close menu" : "Open menu"}
-            className="text-muted-soft md:hidden"
+            onClick={() => setMenuOpen((prev) => !prev)}
+            aria-expanded={menuOpen}
+            aria-label={menuOpen ? "Close menu" : "Open menu"}
+            className="text-muted-soft"
           >
-            {mobileOpen ? (
+            {menuOpen ? (
               <X className="h-4 w-4" aria-hidden="true" />
             ) : (
               <Menu className="h-4 w-4" aria-hidden="true" />
@@ -154,63 +153,104 @@ export function SiteHeader() {
       </div>
 
       <AnimatePresence>
-        {mobileOpen ? (
+        {menuOpen ? (
           <motion.nav
-            aria-label="Mobile navigation"
+            aria-label="Site menu"
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/10 bg-background-alt md:hidden"
+            className="overflow-hidden border-t border-white/10 bg-background-alt"
           >
-            <div className="flex flex-col gap-1 px-4 py-3">
+            <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6">
+              <Link
+                href="/"
+                aria-current={pathname === "/" ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
+                  pathname === "/"
+                    ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
+                    : "text-muted-soft hover:bg-white/5 hover:text-foreground"
+                }`}
+              >
+                <Home className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span>Home</span>
+              </Link>
+
               {navItems.map((item) => {
                 const active =
                   pathname === item.href ||
                   (item.href === "/admin" &&
                     Boolean(pathname?.startsWith("/admin/")));
+                const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
                     aria-current={active ? "page" : undefined}
-                    onClick={() => setMobileOpen(false)}
-                    className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
+                    onClick={() => setMenuOpen(false)}
+                    className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase md:hidden ${
                       active
                         ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
                         : "text-muted-soft hover:bg-white/5 hover:text-foreground"
                     }`}
                   >
-                    {item.href === "/admin" ? (
-                      <ShieldCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                    ) : null}
+                    <Icon
+                      className="h-3.5 w-3.5 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
                     <span>{item.label}</span>
                   </Link>
                 );
               })}
+
+              <Link
+                href="/support"
+                aria-current={pathname === "/support" ? "page" : undefined}
+                onClick={() => setMenuOpen(false)}
+                className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
+                  pathname === "/support"
+                    ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
+                    : "text-muted-soft hover:bg-white/5 hover:text-foreground"
+                }`}
+              >
+                <Mail className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span>Support</span>
+              </Link>
+
               {!loading && user ? (
                 <div className="mt-1 border-t border-white/10 pt-2">
                   <button
                     type="button"
                     onClick={() => {
-                      setMobileOpen(false);
+                      setMenuOpen(false);
                       void signOutUser();
                     }}
-                    className="flex w-full items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
                   >
-                    <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                    <LogOut
+                      className="h-3.5 w-3.5 shrink-0 text-secondary-soft"
+                      aria-hidden="true"
+                    />
                     <span>Sign out</span>
                   </button>
                 </div>
               ) : null}
+
               {!loading && !user ? (
-                <Link
-                  href="/login"
-                  onClick={() => setMobileOpen(false)}
-                  className="rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
-                >
-                  Log in
-                </Link>
+                <div className="mt-1 border-t border-white/10 pt-2">
+                  <Link
+                    href="/login"
+                    onClick={() => setMenuOpen(false)}
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
+                  >
+                    <LogIn
+                      className="h-3.5 w-3.5 shrink-0 text-primary"
+                      aria-hidden="true"
+                    />
+                    <span>Log in</span>
+                  </Link>
+                </div>
               ) : null}
             </div>
           </motion.nav>

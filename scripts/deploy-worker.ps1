@@ -5,9 +5,10 @@ param(
   [string]$ServiceName = "retro-worker",
   [string]$RepoName = "retro-studio",
   [string]$EnvFile = "apps\worker\.env",
-  [string]$ProdDashboardUrl = "https://era-v-web--retrogameselfie.us-central1.hosted.app/gallery",
+  [string]$ProdDashboardUrl = "https://eravstudio.com/gallery",
   [switch]$LiveMode,
   [switch]$SkipBuild,
+  [switch]$SkipSecrets,
   [switch]$DeployOnly,
   [switch]$DryRun
 )
@@ -15,7 +16,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-if ($DeployOnly) { $SkipBuild = $true }
+if ($DeployOnly) {
+  $SkipBuild = $true
+  $SkipSecrets = $true
+}
 
 $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = (Resolve-Path (Join-Path $ScriptDir "..")).Path
@@ -136,7 +140,9 @@ function Invoke-GcloudCapture {
 
 $envMap = Parse-DotEnv -Path $EnvPath
 $envMap["NODE_ENV"] = "production"
-$null = $envMap.Remove("PORT")
+foreach ($localKey in @("PORT", "FFMPEG_PATH", "FFPROBE_PATH")) {
+  $null = $envMap.Remove($localKey)
+}
 
 if ($LiveMode) {
   $envMap["AI_MOCK_MODE"] = "false"
@@ -242,8 +248,31 @@ $tempYamlPath = Join-Path $env:TEMP ("retro-worker-env-" + [System.Guid]::NewGui
 $tempSecretFiles = New-Object System.Collections.Generic.List[string]
 
 try {
-  # -- Steps 1-4: infra + secrets (skipped with -DeployOnly) -----------------
-  if (-not $DeployOnly) {
+  # Helper: fetch existing secret names in a single gcloud call
+  function Get-ExistingSecretNames {
+    $set = New-Object 'System.Collections.Generic.HashSet[string]' ([System.StringComparer]::Ordinal)
+    try {
+      $raw = Invoke-GcloudCapture -GcloudArgs @("secrets", "list", "--project", $ProjectId, "--format=value(name)")
+      if (-not [string]::IsNullOrWhiteSpace($raw)) {
+        foreach ($line in ($raw -split "`r?`n")) {
+          $trimmed = $line.Trim()
+          if ($trimmed) {
+            $shortName = ($trimmed -split "/")[-1]
+            $null = $set.Add($shortName)
+          }
+        }
+      }
+    } catch {
+      Write-Warning "Could not list existing secrets; falling back to per-secret describe."
+      return $null
+    }
+    return $set
+  }
+
+  $existingSecrets = $null
+
+  # -- Steps 1-4: infra + secrets (skipped with -SkipSecrets / -DeployOnly) ---
+  if (-not $SkipSecrets) {
     Write-Host "[1/6] Setting active GCP project to $ProjectId..." -ForegroundColor Cyan
     Invoke-Gcloud -GcloudArgs @("config", "set", "project", $ProjectId, "--quiet")
 
@@ -267,13 +296,21 @@ try {
     Write-Host "[4/6] Syncing $($secretsToSync.Count) secrets to Secret Manager..." -ForegroundColor Cyan
     $projectNumber = Invoke-GcloudCapture -GcloudArgs @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
     $computeSa = "$projectNumber-compute@developer.gserviceaccount.com"
+    $existingSecrets = Get-ExistingSecretNames
 
     foreach ($sKey in $secretsToSync.Keys) {
-      if (-not (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId))) {
+      $exists = if ($null -ne $existingSecrets) {
+        $existingSecrets.Contains($sKey)
+      } else {
+        Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)
+      }
+
+      if (-not $exists) {
         Invoke-Gcloud -GcloudArgs @(
           "secrets", "create", $sKey,
           "--replication-policy=automatic", "--project=$ProjectId", "--quiet"
         )
+        if ($null -ne $existingSecrets) { $null = $existingSecrets.Add($sKey) }
       }
 
       $secretFile = Join-Path $env:TEMP ("retro-sec-" + [System.Guid]::NewGuid().ToString("N") + ".txt")
@@ -289,21 +326,8 @@ try {
       )
     }
   } else {
-    Write-Host "[1-4/6] Skipped (-DeployOnly)..." -ForegroundColor DarkGray
-
-    Write-Host "        Verifying Secret Manager IAM for existing secrets..." -ForegroundColor DarkGray
-    $projectNumber = Invoke-GcloudCapture -GcloudArgs @("projects", "describe", $ProjectId, "--format=value(projectNumber)")
-    $computeSa = "$projectNumber-compute@developer.gserviceaccount.com"
-    foreach ($sKey in $secretsToSync.Keys) {
-      if (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)) {
-        $null = Test-GcloudSuccess -GcloudArgs @(
-          "secrets", "add-iam-policy-binding", $sKey,
-          "--member=serviceAccount:$computeSa",
-          "--role=roles/secretmanager.secretAccessor",
-          "--project=$ProjectId", "--quiet"
-        )
-      }
-    }
+    $skipReason = if ($DeployOnly) { "-DeployOnly" } else { "-SkipSecrets" }
+    Write-Host "[1-4/6] Skipped ($skipReason)..." -ForegroundColor DarkGray
   }
 
   # -- Step 5: Cloud Build ----------------------------------------------------
@@ -323,9 +347,18 @@ try {
   }
 
   # -- Step 6: Cloud Run deploy -----------------------------------------------
+  if ($null -eq $existingSecrets) {
+    $existingSecrets = Get-ExistingSecretNames
+  }
+
   $secretBindings = New-Object System.Collections.Generic.List[string]
   foreach ($sKey in $secretsToSync.Keys) {
-    if (Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)) {
+    $exists = if ($null -ne $existingSecrets) {
+      $existingSecrets.Contains($sKey)
+    } else {
+      Test-GcloudSuccess -GcloudArgs @("secrets", "describe", $sKey, "--project", $ProjectId)
+    }
+    if ($exists) {
       $secretBindings.Add("$sKey=${sKey}:latest")
     } else {
       Write-Warning "Secret '$sKey' not found in Secret Manager - skipping from --set-secrets"

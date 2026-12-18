@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Bell,
   Bug,
+  Camera,
   Check,
   CheckCircle2,
   Coins,
@@ -59,8 +60,12 @@ import {
   Button,
   ButtonLink,
   Card,
+  PaginationControls,
   buttonStyles,
 } from "@/components/ui";
+import { paginateItems } from "@/lib/pagination";
+
+const SCENES_PAGE_SIZE = 6;
 import { getTemplateAssetForTemplate, getWorldAsset } from "@/lib/assets";
 import { getClientCouplesExtraCredits } from "@/lib/couplesPricing";
 import { useLiveTemplates } from "@/lib/useLiveTemplates";
@@ -248,7 +253,9 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
   const { user, profile, adminRole, loading: authLoading, getIdToken } = useAuth();
   const isAdmin = Boolean(adminRole);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const cameraInputRef = useRef<HTMLInputElement | null>(null);
   const fileInput2Ref = useRef<HTMLInputElement | null>(null);
+  const cameraInput2Ref = useRef<HTMLInputElement | null>(null);
 
   const { templates: liveTemplates, getById: getLiveTemplateById } =
     useLiveTemplates();
@@ -262,6 +269,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
     requestedTemplateId && getLiveTemplateById(requestedTemplateId) ? 3 : 2
   );
   const [visitedStep4, setVisitedStep4] = useState(false);
+  const [scenePage, setScenePage] = useState(1);
   const [notifiedWorlds, setNotifiedWorlds] = useState<Record<string, boolean>>(
     {}
   );
@@ -285,9 +293,20 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
     mode: "solo" | "duo";
     ids: string[];
   } | null>(null);
-  const [outputType, setOutputType] = useState<OutputType>(
-    initialTemplate.recommendedOutput
-  );
+  const [outputType, setOutputType] = useState<OutputType>(() => {
+    const initialHasDest = Boolean(
+      initialTemplate.annotations?.destination?.r2Url ||
+        initialTemplate.annotations?.destination?.localPath
+    );
+    if (
+      !initialHasDest &&
+      (initialTemplate.recommendedOutput === "video_10s" ||
+        initialTemplate.recommendedOutput === "video_30s")
+    ) {
+      return "selfie_pack";
+    }
+    return initialTemplate.recommendedOutput;
+  });
 
   const {
     jobs,
@@ -408,6 +427,9 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
       if (fileInputRef.current) {
         fileInputRef.current.value = "";
       }
+      if (cameraInputRef.current) {
+        cameraInputRef.current.value = "";
+      }
     }
     if (!slotIndex || slotIndex === 2) {
       if (previewUrl2) {
@@ -418,6 +440,9 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
       if (fileInput2Ref.current) {
         fileInput2Ref.current.value = "";
       }
+      if (cameraInput2Ref.current) {
+        cameraInput2Ref.current.value = "";
+      }
     }
   }
 
@@ -426,7 +451,17 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
     setFaceSelectionState(null);
     const tpl = getLiveTemplateById(nextId);
     if (tpl) {
-      setOutputType(tpl.recommendedOutput);
+      const tplHasDestination = Boolean(
+        tpl.annotations?.destination?.r2Url ||
+          tpl.annotations?.destination?.localPath
+      );
+      const nextRecommended =
+        !tplHasDestination &&
+        (tpl.recommendedOutput === "video_10s" ||
+          tpl.recommendedOutput === "video_30s")
+          ? "selfie_pack"
+          : tpl.recommendedOutput;
+      setOutputType(nextRecommended);
       const nextPlacement = getTemplatePlacementConfig(tpl);
       setPlacementAction(nextPlacement.defaultAction);
       if (nextPlacement.defaultAction === "add" && characterSlot !== "duo_both") {
@@ -1442,83 +1477,102 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                     </Badge>
                   </div>
 
-                  <div
-                    role="radiogroup"
-                    aria-label="Scene"
-                    className="grid gap-4 sm:grid-cols-2"
-                  >
-                    {liveTemplates.map((tpl, idx) => {
-                      const selected = templateId === tpl.id;
-                      const asset = getTemplateAssetForTemplate(tpl);
-
-                      return (
-                        <label
-                          key={tpl.id}
-                          className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border transition ${
-                            selected
-                              ? "hud-active-border hud-glow-card"
-                              : "border-white/10 bg-background/70 hover:border-white/25"
-                          }`}
+                  {(() => {
+                    const paginatedScenes = paginateItems(
+                      liveTemplates,
+                      scenePage,
+                      SCENES_PAGE_SIZE
+                    );
+                    return (
+                      <>
+                        <div
+                          role="radiogroup"
+                          aria-label="Scene"
+                          className="grid gap-4 sm:grid-cols-2"
                         >
-                          <input
-                            type="radio"
-                            name="templateId"
-                            value={tpl.id}
-                            checked={selected}
-                            onChange={() => selectTemplate(tpl.id)}
-                            className="hidden"
-                          />
+                          {paginatedScenes.items.map((tpl, idx) => {
+                            const selected = templateId === tpl.id;
+                            const asset = getTemplateAssetForTemplate(tpl);
 
-                          <div>
-                            <AssetSlot
-                              src={asset.imageSrc}
-                              videoSrc={asset.videoSrc}
-                              alt={asset.alt}
-                              accentFrom={tpl.gradientFrom}
-                              accentTo={tpl.gradientTo}
-                              slotTag={asset.slotTag}
-                              priority={idx < 2}
-                              hoverPlayVideo
-                              clipBadgePosition="bottom-right"
-                              className="aspect-[16/10] w-full"
-                              imageClassName="group-hover:scale-105"
-                              overlay={
-                                <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-4">
-                                  <Badge variant="overlay" size="xs">
-                                    {tpl.badge}
-                                  </Badge>
-                                  {selected ? (
-                                    <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-soft text-background shadow">
-                                      <Check
-                                        className="h-3.5 w-3.5"
-                                        aria-hidden="true"
-                                      />
-                                    </span>
-                                  ) : (
-                                    <Badge variant="overlay-muted" size="xs">
-                                      {tpl.formatTag}
-                                    </Badge>
-                                  )}
+                            return (
+                              <label
+                                key={tpl.id}
+                                className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border transition ${
+                                  selected
+                                    ? "hud-active-border hud-glow-card"
+                                    : "border-white/10 bg-background/70 hover:border-white/25"
+                                }`}
+                              >
+                                <input
+                                  type="radio"
+                                  name="templateId"
+                                  value={tpl.id}
+                                  checked={selected}
+                                  onChange={() => selectTemplate(tpl.id)}
+                                  className="hidden"
+                                />
+
+                                <div>
+                                  <AssetSlot
+                                    src={asset.imageSrc}
+                                    videoSrc={asset.videoSrc}
+                                    alt={asset.alt}
+                                    accentFrom={tpl.gradientFrom}
+                                    accentTo={tpl.gradientTo}
+                                    slotTag={asset.slotTag}
+                                    priority={idx < 2}
+                                    hoverPlayVideo
+                                    clipBadgePosition="bottom-right"
+                                    className="aspect-[16/10] w-full"
+                                    imageClassName="group-hover:scale-105"
+                                    overlay={
+                                      <div className="absolute inset-x-0 top-0 z-10 flex items-center justify-between gap-2 p-4">
+                                        <Badge variant="overlay" size="xs">
+                                          {tpl.badge}
+                                        </Badge>
+                                        {selected ? (
+                                          <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary-soft text-background shadow">
+                                            <Check
+                                              className="h-3.5 w-3.5"
+                                              aria-hidden="true"
+                                            />
+                                          </span>
+                                        ) : (
+                                          <Badge variant="overlay-muted" size="xs">
+                                            {tpl.formatTag}
+                                          </Badge>
+                                        )}
+                                      </div>
+                                    }
+                                  />
+
+                                  <div className="p-4">
+                                    <h3 className="text-sm font-bold text-foreground">
+                                      {tpl.name}
+                                    </h3>
+                                    <p className="mt-0.5 text-xs font-medium text-primary-light">
+                                      {tpl.tagline}
+                                    </p>
+                                    <p className="mt-2 text-xs leading-relaxed text-muted">
+                                      {tpl.description}
+                                    </p>
+                                  </div>
                                 </div>
-                              }
-                            />
+                              </label>
+                            );
+                          })}
+                        </div>
 
-                            <div className="p-4">
-                              <h3 className="text-sm font-bold text-foreground">
-                                {tpl.name}
-                              </h3>
-                              <p className="mt-0.5 text-xs font-medium text-primary-light">
-                                {tpl.tagline}
-                              </p>
-                              <p className="mt-2 text-xs leading-relaxed text-muted">
-                                {tpl.description}
-                              </p>
-                            </div>
-                          </div>
-                        </label>
-                      );
-                    })}
-                  </div>
+                        <PaginationControls
+                          currentPage={paginatedScenes.page}
+                          totalItems={paginatedScenes.totalItems}
+                          pageSize={SCENES_PAGE_SIZE}
+                          onPageChange={setScenePage}
+                          itemLabel="scenes"
+                        />
+                      </>
+                    );
+                  })()}
 
                   <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 gap-2">
                     <Button
@@ -1869,52 +1923,111 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                               : ""}
                             )
                           </p>
-                          <div
-                            className={buttonStyles({
-                              variant: "secondary",
-                              size: "xs",
-                              className:
-                                "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
-                            })}
-                          >
-                            <input
-                              ref={fileInputRef}
-                              type="file"
-                              accept="image/*"
-                              aria-label="Replace your selfie"
-                              onChange={handleFileChange}
-                              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-                            />
-                            <Upload className="h-3.5 w-3.5" aria-hidden="true" />
-                            <span>Replace photo</span>
+                          <div className="flex flex-wrap items-center justify-center gap-2">
+                            <div
+                              className={buttonStyles({
+                                variant: "secondary",
+                                size: "xs",
+                                className:
+                                  "relative cursor-pointer overflow-hidden px-3.5 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                              })}
+                            >
+                              <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                aria-label="Replace selfie from gallery"
+                                onChange={handleFileChange}
+                                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                              />
+                              <ImageIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Gallery</span>
+                            </div>
+                            <div
+                              className={buttonStyles({
+                                variant: "accent-outline",
+                                size: "xs",
+                                className:
+                                  "relative cursor-pointer overflow-hidden px-3.5 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                              })}
+                            >
+                              <input
+                                ref={cameraInputRef}
+                                type="file"
+                                accept="image/*"
+                                capture="user"
+                                aria-label="Retake selfie with camera"
+                                onChange={handleFileChange}
+                                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                              />
+                              <Camera className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Take Selfie</span>
+                            </div>
                           </div>
                         </div>
                       ) : (
-                        <div className="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl py-10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
-                          <input
-                            ref={fileInputRef}
-                            type="file"
-                            accept="image/*"
-                            aria-label={
-                              isCouplesMode
-                                ? "Upload your first selfie"
-                                : "Upload your selfie"
-                            }
-                            onChange={handleFileChange}
-                            className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-                          />
+                        <div className="flex flex-col items-center gap-3.5 rounded-xl py-8">
                           <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-primary-soft/35 bg-primary/10 text-primary-light">
                             <Upload className="h-6 w-6" aria-hidden="true" />
                           </span>
                           <div className="space-y-1">
                             <p className="text-sm font-bold text-foreground">
                               {isCouplesMode
-                                ? "Drop your selfie or tap to browse"
-                                : "Drop your selfie here or tap to browse"}
+                                ? "Drop your selfie or choose below"
+                                : "Drop your selfie here or choose below"}
                             </p>
                             <p className="font-mono text-xs text-muted">
                               JPEG, PNG OR WEBP, MAX 10 MB, DELETED AFTER 24H
                             </p>
+                          </div>
+                          <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                            <div
+                              className={buttonStyles({
+                                variant: "secondary",
+                                size: "sm",
+                                className:
+                                  "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                              })}
+                            >
+                              <input
+                                ref={fileInputRef}
+                                type="file"
+                                accept="image/*"
+                                aria-label={
+                                  isCouplesMode
+                                    ? "Upload your first selfie from gallery"
+                                    : "Upload your selfie from gallery"
+                                }
+                                onChange={handleFileChange}
+                                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                              />
+                              <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                              <span>From Gallery</span>
+                            </div>
+                            <div
+                              className={buttonStyles({
+                                variant: "accent-outline",
+                                size: "sm",
+                                className:
+                                  "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                              })}
+                            >
+                              <input
+                                ref={cameraInputRef}
+                                type="file"
+                                accept="image/*"
+                                capture="user"
+                                aria-label={
+                                  isCouplesMode
+                                    ? "Take your first selfie with camera"
+                                    : "Take a selfie with camera"
+                                }
+                                onChange={handleFileChange}
+                                className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                              />
+                              <Camera className="h-4 w-4" aria-hidden="true" />
+                              <span>Take Selfie</span>
+                            </div>
                           </div>
                         </div>
                       )}
@@ -1980,27 +2093,51 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                                   variant: "secondary",
                                   size: "xs",
                                   className:
-                                    "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                                    "relative cursor-pointer overflow-hidden px-3.5 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
                                 })}
                               >
                                 <input
                                   ref={fileInput2Ref}
                                   type="file"
                                   accept="image/*"
-                                  aria-label="Replace partner selfie"
+                                  aria-label="Replace partner selfie from gallery"
                                   onChange={handleFile2Change}
                                   className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
                                 />
-                                <Upload
+                                <ImageIcon
                                   className="h-3.5 w-3.5"
                                   aria-hidden="true"
                                 />
-                                <span>Replace</span>
+                                <span>Gallery</span>
+                              </div>
+                              <div
+                                className={buttonStyles({
+                                  variant: "accent-outline",
+                                  size: "xs",
+                                  className:
+                                    "relative cursor-pointer overflow-hidden px-3.5 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                                })}
+                              >
+                                <input
+                                  ref={cameraInput2Ref}
+                                  type="file"
+                                  accept="image/*"
+                                  capture="user"
+                                  aria-label="Retake partner selfie with camera"
+                                  onChange={handleFile2Change}
+                                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                                />
+                                <Camera
+                                  className="h-3.5 w-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Camera</span>
                               </div>
                               <Button
                                 variant="secondary"
                                 size="xs"
                                 onClick={() => clearSelfie(2)}
+                                aria-label="Remove partner selfie"
                                 className="px-3 py-2 font-semibold text-secondary-light"
                               >
                                 <Trash2
@@ -2011,25 +2148,58 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                             </div>
                           </div>
                         ) : (
-                          <div className="relative flex cursor-pointer flex-col items-center gap-3 rounded-xl py-10 has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary">
-                            <input
-                              ref={fileInput2Ref}
-                              type="file"
-                              accept="image/*"
-                              aria-label="Upload partner selfie"
-                              onChange={handleFile2Change}
-                              className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
-                            />
+                          <div className="flex flex-col items-center gap-3.5 rounded-xl py-8">
                             <span className="flex h-14 w-14 items-center justify-center rounded-2xl border border-secondary-soft/35 bg-secondary/10 text-secondary-light">
                               <Users className="h-6 w-6" aria-hidden="true" />
                             </span>
                             <div className="space-y-1">
                               <p className="text-sm font-bold text-foreground">
-                                Drop partner selfie or tap
+                                Drop partner selfie or choose below
                               </p>
                               <p className="font-mono text-xs text-muted">
                                 JPEG, PNG OR WEBP, MAX 10 MB
                               </p>
+                            </div>
+                            <div className="mt-1 flex flex-wrap items-center justify-center gap-2.5">
+                              <div
+                                className={buttonStyles({
+                                  variant: "secondary",
+                                  size: "sm",
+                                  className:
+                                    "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                                })}
+                              >
+                                <input
+                                  ref={fileInput2Ref}
+                                  type="file"
+                                  accept="image/*"
+                                  aria-label="Upload partner selfie from gallery"
+                                  onChange={handleFile2Change}
+                                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                                />
+                                <ImageIcon className="h-4 w-4" aria-hidden="true" />
+                                <span>From Gallery</span>
+                              </div>
+                              <div
+                                className={buttonStyles({
+                                  variant: "accent-outline",
+                                  size: "sm",
+                                  className:
+                                    "relative cursor-pointer overflow-hidden px-4 py-2 font-semibold has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary",
+                                })}
+                              >
+                                <input
+                                  ref={cameraInput2Ref}
+                                  type="file"
+                                  accept="image/*"
+                                  capture="user"
+                                  aria-label="Take partner selfie with camera"
+                                  onChange={handleFile2Change}
+                                  className="absolute inset-0 z-10 h-full w-full cursor-pointer opacity-0"
+                                />
+                                <Camera className="h-4 w-4" aria-hidden="true" />
+                                <span>Take Selfie</span>
+                              </div>
                             </div>
                           </div>
                         )}
@@ -2131,7 +2301,15 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                     className="space-y-3"
                   >
                     {OUTPUT_OPTIONS.map((option) => {
-                      const selected = outputType === option.type;
+                      const hasDestinationImage = Boolean(
+                        selectedTemplate?.annotations?.destination?.r2Url ||
+                          selectedTemplate?.annotations?.destination?.localPath
+                      );
+                      const lockedForScene =
+                        !hasDestinationImage &&
+                        (option.type === "video_10s" ||
+                          option.type === "video_30s");
+                      const selected = !lockedForScene && outputType === option.type;
                       const isPack = option.type === "selfie_pack";
                       const optionTotalCredits = getGenerationCost(
                         option.type,
@@ -2144,10 +2322,13 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                       return (
                         <label
                           key={option.type}
-                          className={`relative flex cursor-pointer items-start justify-between gap-4 rounded-xl border p-4 transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
-                            selected
-                              ? "hud-active-border hud-glow-card"
-                              : "border-white/10 bg-background/70 hover:border-white/25"
+                          aria-disabled={lockedForScene || undefined}
+                          className={`relative flex items-start justify-between gap-4 rounded-xl border p-4 transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
+                            lockedForScene
+                              ? "cursor-not-allowed border-white/10 bg-background/40 opacity-55"
+                              : selected
+                                ? "cursor-pointer hud-active-border hud-glow-card"
+                                : "cursor-pointer border-white/10 bg-background/70 hover:border-white/25"
                           }`}
                         >
                           <input
@@ -2155,7 +2336,9 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                             name="outputType"
                             value={option.type}
                             checked={selected}
+                            disabled={lockedForScene}
                             onChange={() => {
+                              if (lockedForScene) return;
                               setOutputType(option.type);
                               setVisitedStep4(true);
                             }}
@@ -2164,12 +2347,16 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                           <div className="flex items-start gap-3.5">
                             <span
                               className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
-                                selected
-                                  ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                                  : "border-white/10 bg-white/5 text-muted"
+                                lockedForScene
+                                  ? "border-white/10 bg-white/5 text-subtle"
+                                  : selected
+                                    ? "border-primary-soft/50 bg-primary/15 text-primary-light"
+                                    : "border-white/10 bg-white/5 text-muted"
                               }`}
                             >
-                              {isPack ? (
+                              {lockedForScene ? (
+                                <Lock className="h-4 w-4" aria-hidden="true" />
+                              ) : isPack ? (
                                 <ImageIcon
                                   className="h-4 w-4"
                                   aria-hidden="true"
@@ -2186,21 +2373,27 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                                 <Badge variant="surface" size="xs">
                                   {option.durationBadge}
                                 </Badge>
-                                {option.recommended ? (
+                                {lockedForScene ? (
+                                  <Badge variant="neutral" size="xs">
+                                    Locked
+                                  </Badge>
+                                ) : option.recommended ? (
                                   <Badge variant="gradient" size="xs">
                                     Recommended
                                   </Badge>
                                 ) : null}
                               </div>
                               <p className="text-xs leading-relaxed text-muted">
-                                {option.description}
+                                {lockedForScene
+                                  ? "Requires a destination scene image. Pick a scene with a destination image to unlock 10s & 30s transitions."
+                                  : option.description}
                               </p>
                             </div>
                           </div>
 
                           <div className="flex shrink-0 flex-col items-end gap-1">
                             <Badge
-                              variant="primary-outline"
+                              variant={lockedForScene ? "neutral" : "primary-outline"}
                               size="md"
                               rounded="md"
                               className="shrink-0"

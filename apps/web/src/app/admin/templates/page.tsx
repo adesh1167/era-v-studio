@@ -9,6 +9,7 @@ import {
   Lock,
   Plus,
   RefreshCw,
+  Search,
   ShieldAlert,
   Sparkles,
 } from "lucide-react";
@@ -23,10 +24,20 @@ import {
   type TemplatePlacementSupport,
   type TemplatePublishStatus,
 } from "@retro-studio/shared";
-import { Alert, Badge, Button, ButtonLink, Card } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  PaginationControls,
+} from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { getTemplateAssetForTemplate } from "@/lib/assets";
+import { paginateItems } from "@/lib/pagination";
+
+const TEMPLATES_PAGE_SIZE = 12;
 
 type StatusFilter = "all" | TemplatePublishStatus;
 
@@ -44,6 +55,8 @@ export default function AdminTemplatesPage() {
   const [manifestDate, setManifestDate] = useState<string>("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
   const [worldFilter, setWorldFilter] = useState<string>("all");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -139,6 +152,7 @@ export default function AdminTemplatesPage() {
     );
   }
 
+  const q = searchQuery.trim().toLowerCase();
   const filteredTemplates = templates.filter((tpl) => {
     const status = tpl.status ?? "live";
     if (statusFilter !== "all" && status !== statusFilter) {
@@ -147,8 +161,19 @@ export default function AdminTemplatesPage() {
     if (worldFilter !== "all" && tpl.worldId !== worldFilter) {
       return false;
     }
+    if (
+      q &&
+      !tpl.name.toLowerCase().includes(q) &&
+      !tpl.id.toLowerCase().includes(q) &&
+      !tpl.tagline.toLowerCase().includes(q) &&
+      !tpl.worldId.toLowerCase().includes(q)
+    ) {
+      return false;
+    }
     return true;
   });
+
+  const paginated = paginateItems(filteredTemplates, page, TEMPLATES_PAGE_SIZE);
 
   const handleCreateTemplate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -230,15 +255,18 @@ export default function AdminTemplatesPage() {
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto">
+        <div className="flex flex-nowrap items-center gap-2">
           {(["all", "live", "draft", "archived"] as StatusFilter[]).map(
             (st) => (
               <button
                 key={st}
                 type="button"
-                onClick={() => setStatusFilter(st)}
-                className={`rounded-xl border px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition ${
+                onClick={() => {
+                  setStatusFilter(st);
+                  setPage(1);
+                }}
+                className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                   statusFilter === st
                     ? "border-primary-soft/50 bg-primary/15 text-primary-light"
                     : "border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
@@ -250,19 +278,41 @@ export default function AdminTemplatesPage() {
           )}
         </div>
 
-        <select
-          aria-label="Filter by game world"
-          value={worldFilter}
-          onChange={(e) => setWorldFilter(e.target.value)}
-          className="h-9 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground"
-        >
-          <option value="all">All Worlds</option>
-          {GAME_WORLDS.map((w) => (
-            <option key={w.id} value={w.id}>
-              {w.title}
-            </option>
-          ))}
-        </select>
+        <div className="flex flex-nowrap items-center gap-2">
+          <div className="relative shrink-0">
+            <Search
+              className="pointer-events-none absolute top-1/2 left-3 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search templates..."
+              aria-label="Search templates"
+              className="h-9 w-48 rounded-xl border border-white/15 bg-surface pr-3 pl-8 text-xs text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:w-56"
+            />
+          </div>
+          <select
+            aria-label="Filter by game world"
+            value={worldFilter}
+            onChange={(e) => {
+              setWorldFilter(e.target.value);
+              setPage(1);
+            }}
+            className="h-9 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground"
+          >
+            <option value="all">All Worlds</option>
+            {GAME_WORLDS.map((w) => (
+              <option key={w.id} value={w.id}>
+                {w.title}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
@@ -276,8 +326,9 @@ export default function AdminTemplatesPage() {
           No templates match the selected filters.
         </Card>
       ) : (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredTemplates.map((tpl) => {
+        <>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {paginated.items.map((tpl) => {
             const asset = getTemplateAssetForTemplate(tpl);
             const status = tpl.status ?? "live";
             return (
@@ -393,7 +444,15 @@ export default function AdminTemplatesPage() {
               </Card>
             );
           })}
-        </div>
+          </div>
+          <PaginationControls
+            currentPage={paginated.page}
+            totalItems={paginated.totalItems}
+            pageSize={TEMPLATES_PAGE_SIZE}
+            onPageChange={setPage}
+            itemLabel="templates"
+          />
+        </>
       )}
 
       <AdminDialog

@@ -275,6 +275,23 @@ export async function POST(req: NextRequest) {
   }
   const outputType = outputTypeRaw as OutputType;
 
+  const hasDestinationImage = Boolean(
+    template.annotations?.destination?.r2Url ||
+      template.annotations?.destination?.localPath
+  );
+  if (
+    (outputType === "video_10s" || outputType === "video_30s") &&
+    !hasDestinationImage
+  ) {
+    return NextResponse.json(
+      {
+        error:
+          "10s and 30s videos are locked for scenes without a base destination image. Please choose Selfie Pack or 5s Video.",
+      },
+      { status: 400 }
+    );
+  }
+
   const slotResult = CharacterSlotSchema.safeParse(characterSlotRaw);
   if (!slotResult.success) {
     return NextResponse.json(

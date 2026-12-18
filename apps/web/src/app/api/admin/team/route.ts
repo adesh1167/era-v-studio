@@ -216,14 +216,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const targetEmail = (targetUser.email ?? email ?? "").trim();
+
     await writeAdminAuditLog({
       admin: auth.admin,
       action: `team.${action}`,
       targetType: "team",
-      targetId: targetUser.uid,
+      targetId: targetEmail || targetUser.uid,
       reason,
-      before: { role: previousRole, email: targetUser.email ?? "" },
-      after: { role: nextRole, email: targetUser.email ?? "" },
+      before: {
+        uid: targetUser.uid,
+        role: previousRole,
+        email: targetEmail,
+      },
+      after: {
+        uid: targetUser.uid,
+        role: nextRole,
+        email: targetEmail,
+      },
     });
 
     return NextResponse.json({

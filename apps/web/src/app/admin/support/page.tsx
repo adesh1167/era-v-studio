@@ -8,6 +8,7 @@ import {
   Coins,
   Eye,
   EyeOff,
+  Inbox,
   Loader2,
   RefreshCw,
   RotateCcw,
@@ -21,12 +22,17 @@ import type {
   AdminJobView,
   AdminUserSummary,
 } from "@retro-studio/shared";
-import { Alert, Badge, Button, Card } from "@/components/ui";
+import { Alert, Badge, Button, Card, PaginationControls } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { JobDebugModal } from "@/components/admin/JobDebugModal";
+import { SupportTicketsPanel } from "@/components/admin/SupportTicketsPanel";
 import { formatJobDate } from "@/lib/jobs";
+import { paginateItems } from "@/lib/pagination";
 
+const USERS_PAGE_SIZE = 10;
+
+type SupportView = "tickets" | "lookup";
 type DrawerTab = "jobs" | "transactions" | "audit";
 
 const CREDIT_REASONS: Array<{ value: AdminCreditReason; label: string }> = [
@@ -42,8 +48,13 @@ function SupportLookupContent() {
   const initialQuery = (searchParams.get("q") ?? "").trim();
   const { admin, adminFetch } = useAdmin();
 
+  const [view, setView] = useState<SupportView>(
+    initialQuery ? "lookup" : "tickets"
+  );
+  const [openTicketCount, setOpenTicketCount] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [usersPage, setUsersPage] = useState(1);
   const [searching, setSearching] = useState(true);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminCustomerDetail | null>(null);
@@ -278,17 +289,70 @@ function SupportLookupContent() {
 
   const supportCap = admin?.permissions.maxSupportCreditDelta;
 
+  const handleInspectTicketCustomer = useCallback(
+    (uid: string, email: string) => {
+      setView("lookup");
+      setQuery(email);
+      void runSearch(email, false);
+      void loadCustomerDetail(uid);
+    },
+    [runSearch, loadCustomerDetail]
+  );
+
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="font-display text-2xl tracking-wider uppercase">
-          Customer Support Lookup
-        </h2>
-        <p className="text-xs text-muted">
-          Search by email, Firebase UID, Job ID, or Polar/Paystack reference to
-          inspect runs, payments, and issue refunds.
-        </p>
+      <div className="flex flex-wrap md:flex-nowrap items-start justify-between gap-4">
+        <div>
+          <h2 className="font-display text-2xl tracking-wider uppercase">
+            {view === "tickets" ? "Support Tickets" : "Customer Support Lookup"}
+          </h2>
+          <p className="text-xs text-muted">
+            {view === "tickets"
+              ? "Review incoming user support requests, post replies visible on their Support page, and jump to their account."
+              : "Search by email, Firebase UID, Job ID, or Polar/Paystack reference to inspect runs, payments, and issue refunds."}
+          </p>
+        </div>
+
+        <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-surface p-1">
+          <button
+            type="button"
+            onClick={() => setView("tickets")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition whitespace-nowrap ${
+              view === "tickets"
+                ? "border border-primary-soft/35 bg-primary/15 text-primary-light"
+                : "text-muted-soft hover:text-foreground"
+            }`}
+          >
+            <Inbox className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Tickets</span>
+            {openTicketCount !== null && openTicketCount > 0 ? (
+              <span className="rounded-full bg-primary/20 px-1.5 py-0.5 font-mono text-[10px] text-primary-light">
+                {openTicketCount}
+              </span>
+            ) : null}
+          </button>
+          <button
+            type="button"
+            onClick={() => setView("lookup")}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition whitespace-nowrap ${
+              view === "lookup"
+                ? "border border-primary-soft/35 bg-primary/15 text-primary-light"
+                : "text-muted-soft hover:text-foreground"
+            }`}
+          >
+            <Search className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Customer Lookup</span>
+          </button>
+        </div>
       </div>
+
+      {view === "tickets" ? (
+        <SupportTicketsPanel
+          onInspectCustomer={handleInspectTicketCustomer}
+          onOpenCountChange={setOpenTicketCount}
+        />
+      ) : (
+        <>
 
       <form
         onSubmit={(e) => {
@@ -352,8 +416,9 @@ function SupportLookupContent() {
               {searching ? "Loading..." : "No matching customer records."}
             </p>
           ) : (
-            <div className="max-h-[560px] space-y-1.5 overflow-y-auto pr-1">
-              {users.map((u) => {
+            <>
+              <div className="space-y-1.5 pr-1">
+                {paginateItems(users, usersPage, USERS_PAGE_SIZE).items.map((u) => {
                 const selected = selectedUid === u.uid;
                 return (
                   <button
@@ -387,7 +452,16 @@ function SupportLookupContent() {
                   </button>
                 );
               })}
-            </div>
+              </div>
+              <PaginationControls
+                currentPage={usersPage}
+                totalItems={users.length}
+                pageSize={USERS_PAGE_SIZE}
+                onPageChange={setUsersPage}
+                itemLabel="customers"
+                className="px-1 pt-2"
+              />
+            </>
           )}
         </Card>
 
@@ -1037,6 +1111,8 @@ function SupportLookupContent() {
         jobId={debugJobId}
         onClose={() => setDebugJobId(null)}
       />
+        </>
+      )}
     </div>
   );
 }

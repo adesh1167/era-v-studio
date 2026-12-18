@@ -489,3 +489,13 @@ dialog.mission-dialog[open]::backdrop {
 .admin-table-wrapper tbody tr:hover td {
   background: rgba(255, 255, 255, 0.025);
 }
+
+/* Hide scrollbars while keeping horizontal/vertical scroll functional */
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

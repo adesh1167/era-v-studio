@@ -34,7 +34,11 @@ import {
   Button,
   ButtonLink,
   Card,
+  PaginationControls,
 } from "@/components/ui";
+import { paginateItems } from "@/lib/pagination";
+
+const GALLERY_PAGE_SIZE = 9;
 import {
   downloadAllJobImages,
   downloadJobZip,
@@ -113,6 +117,7 @@ export function GalleryClient() {
     items: GenerationJob[];
   }>({ uid: null, items: [] });
   const [filter, setFilter] = useState<GalleryFilter>("all");
+  const [galleryPage, setGalleryPage] = useState(1);
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [downloading, setDownloading] = useState<{
@@ -525,8 +530,9 @@ export function GalleryClient() {
           </ButtonLink>
         </Card>
       ) : (
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-          {filteredJobs.map((job, idx) => {
+        <>
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
+            {paginateItems(filteredJobs, galleryPage, GALLERY_PAGE_SIZE).items.map((job, idx) => {
             const template =
               getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
             const costInfo = GENERATION_COSTS[job.outputType];
@@ -852,7 +858,16 @@ export function GalleryClient() {
               </motion.article>
             );
           })}
-        </div>
+          </div>
+          <PaginationControls
+            currentPage={galleryPage}
+            totalItems={filteredJobs.length}
+            pageSize={GALLERY_PAGE_SIZE}
+            onPageChange={setGalleryPage}
+            itemLabel="items"
+            className="mt-4"
+          />
+        </>
       )}
 
       {/* Native Top-Layer HD Image Lightbox (<dialog>) */}

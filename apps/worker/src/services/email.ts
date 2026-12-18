@@ -1,5 +1,11 @@
 import nodemailer from "nodemailer";
-import type { OutputType } from "@retro-studio/shared";
+import {
+  buildEmailFooterText,
+  escapeEmailHtml,
+  renderEmailButton,
+  renderEmailLayout,
+  type OutputType,
+} from "@retro-studio/shared";
 import { workerConfig } from "../config";
 
 export interface SendJobCompletedEmailInput {
@@ -16,15 +22,6 @@ export interface EmailSendResult {
   transport: string;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function buildEmailContent(input: SendJobCompletedEmailInput): {
   subject: string;
   html: string;
@@ -36,38 +33,33 @@ function buildEmailContent(input: SendJobCompletedEmailInput): {
     : "Your Retro Game Clip is Ready!";
 
   const dashboardUrl = input.dashboardUrl || workerConfig.email.dashboardUrl;
+  const supportEmail =
+    process.env.SUPPORT_INBOX_EMAIL?.trim() ||
+    workerConfig.email.fromAddress ||
+    "support@eravstudio.com";
   const mediaLinkHtml = input.primaryMediaUrl
-    ? `<p style="margin: 16px 0 0;"><a href="${escapeHtml(input.primaryMediaUrl)}" style="color: #00e5ff; text-decoration: underline;">Direct Download Link</a></p>`
+    ? `<p style="margin:16px 0 0;"><a href="${escapeEmailHtml(input.primaryMediaUrl)}" class="email-link" style="color:#d97706;text-decoration:underline;font-size:13px;">Direct Download Link</a></p>`
     : "";
 
-  const html = `
-<!DOCTYPE html>
-<html lang="en">
-  <body style="margin:0;padding:24px;background-color:#07070d;color:#f4f4f8;font-family:Arial,Helvetica,sans-serif;">
-    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;margin:0 auto;background-color:#0f0f1a;border:1px solid #26263d;border-radius:16px;overflow:hidden;">
-      <tr>
-        <td style="padding:28px 28px 16px;background:linear-gradient(135deg,#ff2e93,#ff7a18 55%,#00e5ff);">
-          <p style="margin:0;font-size:12px;letter-spacing:2px;text-transform:uppercase;color:#07070d;font-weight:700;">Neon Coast Studio</p>
-          <h1 style="margin:8px 0 0;font-size:24px;line-height:1.25;color:#ffffff;">${escapeHtml(subject)}</h1>
-        </td>
-      </tr>
-      <tr>
-        <td style="padding:24px 28px;">
-          <p style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#d4d4e0;">
-            Your <strong style="color:#ffffff;">${escapeHtml(input.templateName)}</strong> generation has finished processing and is ready in your cloud gallery.
+  const bodyHtml = `
+          <p class="email-text-secondary" style="margin:0 0 12px;font-size:15px;line-height:1.6;color:#3f3f46;">
+            Your <strong class="email-text-strong" style="color:#09090b;">${escapeEmailHtml(input.templateName)}</strong> generation has finished processing and is ready in your cloud gallery.
           </p>
-          <p style="margin:0 0 22px;font-size:13px;line-height:1.5;color:#a1a1b5;">
+          <p class="email-text-muted" style="margin:0 0 22px;font-size:13px;line-height:1.5;color:#71717a;">
             Finished exports are stored securely for 14 days. Download your files anytime from your dashboard.
           </p>
-          <a href="${escapeHtml(dashboardUrl)}" style="display:inline-block;padding:12px 22px;border-radius:10px;background-color:#ff2e93;color:#ffffff;font-weight:700;font-size:14px;text-decoration:none;">
-            Open My Gallery
-          </a>
-          ${mediaLinkHtml}
-        </td>
-      </tr>
-    </table>
-  </body>
-</html>`.trim();
+          ${renderEmailButton({
+            href: dashboardUrl,
+            label: "Open My Gallery",
+          })}
+          ${mediaLinkHtml}`.trim();
+
+  const html = renderEmailLayout({
+    eyebrow: "Era V Studio",
+    heading: subject,
+    bodyHtml,
+    supportEmail,
+  });
 
   const text = [
     subject,
@@ -77,6 +69,8 @@ function buildEmailContent(input: SendJobCompletedEmailInput): {
     input.primaryMediaUrl ? `Direct download: ${input.primaryMediaUrl}` : "",
     "",
     "Note: Finished exports remain in your cloud gallery for 14 days.",
+    "",
+    buildEmailFooterText({ supportEmail }),
   ]
     .filter(Boolean)
     .join("\n");

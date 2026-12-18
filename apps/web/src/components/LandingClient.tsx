@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Bell,
   Check,
+  Clapperboard,
   Compass,
   Download,
   Flame,
@@ -240,7 +241,7 @@ export function LandingClient({
 
               <div className="flex flex-wrap items-center gap-4 pt-1">
                 <ButtonLink href="/studio" variant="primary-rich" size="xl">
-                  <Flame className="h-4 w-4" aria-hidden="true" />
+                  <Clapperboard className="h-4 w-4" aria-hidden="true" />
                   <span>Make your farewell selfie</span>
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </ButtonLink>

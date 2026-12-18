@@ -35,6 +35,10 @@ export {
   type MissionCostRow,
 } from "./MissionCostCarousel";
 export {
+  PaginationControls,
+  type PaginationControlsProps,
+} from "./PaginationControls";
+export {
   SectionHeading,
   type SectionHeadingProps,
 } from "./SectionHeading";

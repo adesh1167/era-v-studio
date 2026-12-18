@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 
 export default function TermsPage() {
   const supportEmail =
-    process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@yourdomain.com";
+    process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@eravstudio.com";
 
   return (
     <LegalDocument title="TERMS OF SERVICE">

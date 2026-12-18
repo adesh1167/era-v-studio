@@ -35,8 +35,12 @@ import {
   Card,
   CreditPackCard,
   MissionCostCarousel,
+  PaginationControls,
   type MissionCostRow,
 } from "@/components/ui";
+import { paginateItems } from "@/lib/pagination";
+
+const TX_PAGE_SIZE = 8;
 
 interface PricingClientProps {
   initialCurrency: CurrencyCode;
@@ -244,6 +248,7 @@ export function PricingClient({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
+  const [txPage, setTxPage] = useState(1);
   const [txLoading, setTxLoading] = useState(false);
   const [confirmingTxId, setConfirmingTxId] = useState<string | null>(null);
   const [txFeedback, setTxFeedback] = useState<string | null>(null);
@@ -452,11 +457,10 @@ export function PricingClient({
 
           <p className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted">
             <Globe className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            <span>
+            <span className="text-trim\">
               PAY WITH <strong className="text-muted-soft">{gatewayName}</strong>
               {detectedCountry
-                ? ` (${detectedCountry})`
-                : " (you can switch currency anytime)"}
+                && ` (${detectedCountry})`}
             </span>
           </p>
 
@@ -672,7 +676,7 @@ export function PricingClient({
             </Card>
           ) : (
             <div className="space-y-3">
-              {transactions.map((tx) => {
+              {paginateItems(transactions, txPage, TX_PAGE_SIZE).items.map((tx) => {
                 const pack = tx.packId ? getCreditPackById(tx.packId) : undefined;
                 const isPending = tx.status === "pending";
                 const isConfirming = confirmingTxId === tx.id;
@@ -757,6 +761,14 @@ export function PricingClient({
                   </Card>
                 );
               })}
+
+              <PaginationControls
+                currentPage={txPage}
+                totalItems={transactions.length}
+                pageSize={TX_PAGE_SIZE}
+                onPageChange={setTxPage}
+                itemLabel="purchases"
+              />
             </div>
           )}
         </section>

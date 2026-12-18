@@ -1,14 +1,33 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 
-export const alt =
-  "Era V Studio: One Last Selfie Before The Next Era";
+export const alt = "Era V Studio: One Last Selfie Before The Next Era";
 export const size = {
   width: 1200,
   height: 630,
 };
 export const contentType = "image/png";
 
-export default function OpenGraphImage() {
+async function loadBrandIconDataUrl(): Promise<string | null> {
+  const candidates = [
+    path.join(process.cwd(), "public", "icons", "brand-icon.png"),
+    path.join(process.cwd(), "apps", "web", "public", "icons", "brand-icon.png"),
+  ];
+  for (const filePath of candidates) {
+    try {
+      const buf = await readFile(filePath);
+      return `data:image/png;base64,${buf.toString("base64")}`;
+    } catch {
+      // Try next candidate path
+    }
+  }
+  return null;
+}
+
+export default async function OpenGraphImage() {
+  const brandIconSrc = await loadBrandIconDataUrl();
+
   return new ImageResponse(
     (
       <div
@@ -37,7 +56,18 @@ export default function OpenGraphImage() {
             color: "#f59e0b",
           }}
         >
-          <span>ERA V STUDIO</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
+            {brandIconSrc ? (
+              <img
+                src={brandIconSrc}
+                width={52}
+                height={52}
+                alt=""
+                style={{ width: "52px", height: "52px" }}
+              />
+            ) : null}
+            <span>ERA V STUDIO</span>
+          </div>
           <span style={{ color: "#f43f5e" }}>CHAPTER V TO CHAPTER VI</span>
         </div>
 
@@ -60,8 +90,7 @@ export default function OpenGraphImage() {
               maxWidth: "860px",
             }}
           >
-            Farewell squad selfies and 1080p videos
-            made for creators.
+            Farewell squad selfies and 1080p videos made for creators.
           </div>
         </div>
 

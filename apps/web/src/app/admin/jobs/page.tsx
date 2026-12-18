@@ -1,13 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Bug, RefreshCw, RotateCcw, Search, Undo2 } from "lucide-react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Bug, RefreshCw, RotateCcw, Search, Undo2, X } from "lucide-react";
 import type { AdminJobView } from "@retro-studio/shared";
-import { Alert, Badge, Button, ButtonLink, Card } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  ButtonLink,
+  Card,
+  PaginationControls,
+} from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { JobDebugModal } from "@/components/admin/JobDebugModal";
 import { formatJobDate } from "@/lib/jobs";
+import { matchesDateRange, paginateItems } from "@/lib/pagination";
+
+const JOBS_PAGE_SIZE = 20;
 
 type JobFilter =
   | "stuck"
@@ -35,6 +45,10 @@ const FILTER_TABS: Array<{ id: JobFilter; label: string }> = [
 export default function AdminJobsQueuePage() {
   const { adminFetch } = useAdmin();
   const [filter, setFilter] = useState<JobFilter>("stuck");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
+  const [page, setPage] = useState(1);
   const [data, setData] = useState<JobsQueueResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -54,7 +68,7 @@ export default function AdminJobsQueuePage() {
       setError(null);
       try {
         const res = await adminFetch<JobsQueueResponse>(
-          `/api/admin/jobs?filter=${activeFilter}&limit=80`
+          `/api/admin/jobs?filter=${activeFilter}&limit=200`
         );
         setData(res);
       } catch (err) {
@@ -73,7 +87,7 @@ export default function AdminJobsQueuePage() {
     async function init() {
       try {
         const res = await adminFetch<JobsQueueResponse>(
-          `/api/admin/jobs?filter=${filter}&limit=80`
+          `/api/admin/jobs?filter=${filter}&limit=200`
         );
         if (cancelled) return;
         setData(res);
@@ -139,6 +153,31 @@ export default function AdminJobsQueuePage() {
     }
   };
 
+  const filteredJobs = useMemo(() => {
+    const jobs = data?.jobs ?? [];
+    const q = searchQuery.trim().toLowerCase();
+    return jobs.filter((job) => {
+      if (!matchesDateRange(job.createdAt || job.updatedAt, fromDate, toDate)) {
+        return false;
+      }
+      if (!q) return true;
+      return (
+        job.id.toLowerCase().includes(q) ||
+        (job.userEmail ?? "").toLowerCase().includes(q) ||
+        job.userId.toLowerCase().includes(q) ||
+        job.templateId.toLowerCase().includes(q) ||
+        job.outputType.toLowerCase().includes(q)
+      );
+    });
+  }, [data, searchQuery, fromDate, toDate]);
+
+  const paginated = useMemo(
+    () => paginateItems(filteredJobs, page, JOBS_PAGE_SIZE),
+    [filteredJobs, page]
+  );
+
+  const hasFilters = Boolean(searchQuery.trim() || fromDate || toDate);
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -165,7 +204,7 @@ export default function AdminJobsQueuePage() {
         </Button>
       </div>
 
-      <div className="flex flex-wrap gap-2">
+      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
         {FILTER_TABS.map((tab) => {
           const active = filter === tab.id;
           const count = data?.counts?.[tab.id] ?? 0;
@@ -173,20 +212,82 @@ export default function AdminJobsQueuePage() {
             <button
               key={tab.id}
               type="button"
-              onClick={() => setFilter(tab.id)}
-              className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold tracking-wider uppercase transition ${
+              onClick={() => {
+                setFilter(tab.id);
+                setPage(1);
+              }}
+              className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                 active
                   ? "border-primary-soft/50 bg-primary/15 text-primary-light"
                   : "border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
               }`}
             >
               <span>{tab.label}</span>
-              <span className="rounded bg-black/40 px-1.5 py-0.5 font-mono text-[10px]">
+              <span className="rounded bg-black/40 px-1.5 py-1 text-trim font-mono text-[10px]">
                 {count}
               </span>
             </button>
           );
         })}
+      </div>
+
+      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
+        <div className="relative min-w-[220px] flex-1">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            value={searchQuery}
+            onChange={(e) => {
+              setSearchQuery(e.target.value);
+              setPage(1);
+            }}
+            placeholder="Search job ID, email, UID, template, or format..."
+            aria-label="Search jobs"
+            className="h-10 w-full rounded-xl border border-white/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+          />
+        </div>
+        <input
+          type="date"
+          value={fromDate}
+          onChange={(e) => {
+            setFromDate(e.target.value);
+            setPage(1);
+          }}
+          aria-label="From date"
+          title="From date"
+          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+        />
+        <input
+          type="date"
+          value={toDate}
+          onChange={(e) => {
+            setToDate(e.target.value);
+            setPage(1);
+          }}
+          aria-label="To date"
+          title="To date"
+          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+        />
+        {hasFilters ? (
+          <Button
+            variant="secondary"
+            size="icon"
+            aria-label="Clear filters"
+            title="Clear filters"
+            onClick={() => {
+              setSearchQuery("");
+              setFromDate("");
+              setToDate("");
+              setPage(1);
+            }}
+            className="h-10 w-10 shrink-0"
+          >
+            <X className="h-4 w-4" aria-hidden="true" />
+          </Button>
+        ) : null}
       </div>
 
       {error ? <Alert variant="error">{error}</Alert> : null}
@@ -212,7 +313,7 @@ export default function AdminJobsQueuePage() {
               </tr>
             </thead>
             <tbody>
-              {!data || data.jobs.length === 0 ? (
+              {!data || paginated.items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-muted">
                     {loading
@@ -221,7 +322,7 @@ export default function AdminJobsQueuePage() {
                   </td>
                 </tr>
               ) : (
-                data.jobs.map((job) => (
+                paginated.items.map((job) => (
                   <tr key={job.id}>
                     <td>
                       <div className="font-mono text-xs text-foreground">
@@ -346,6 +447,14 @@ export default function AdminJobsQueuePage() {
             </tbody>
           </table>
         </div>
+        <PaginationControls
+          currentPage={paginated.page}
+          totalItems={paginated.totalItems}
+          pageSize={JOBS_PAGE_SIZE}
+          onPageChange={setPage}
+          itemLabel="jobs"
+          className="px-2 pb-1"
+        />
       </Card>
 
       <AdminDialog

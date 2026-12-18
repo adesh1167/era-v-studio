@@ -11,12 +11,12 @@ env:
     availability:
       - RUNTIME
   - variable: NEXT_PUBLIC_APP_URL
-    value: "https://era-v-web--retrogameselfie.us-central1.hosted.app"
+    value: "https://eravstudio.com"
     availability:
       - BUILD
       - RUNTIME
   - variable: NEXT_PUBLIC_SUPPORT_EMAIL
-    value: "adesh1167@gmail.com"
+    value: "support@eravstudio.com"
     availability:
       - BUILD
       - RUNTIME
@@ -119,5 +119,37 @@ env:
       - RUNTIME
   - variable: R2_SECRET_ACCESS_KEY
     secret: R2_SECRET_ACCESS_KEY
+    availability:
+      - RUNTIME
+  - variable: EMAIL_TRANSPORT
+    value: "smtp"
+    availability:
+      - RUNTIME
+  - variable: SUPPORT_INBOX_EMAIL
+    value: "support@eravstudio.com"
+    availability:
+      - RUNTIME
+  - variable: EMAIL_FROM_NAME
+    value: "Era V Studio"
+    availability:
+      - RUNTIME
+  - variable: EMAIL_FROM_ADDRESS
+    value: "noreply@eravstudio.com"
+    availability:
+      - RUNTIME
+  - variable: SMTP_HOST
+    value: "smtp.hostinger.com"
+    availability:
+      - RUNTIME
+  - variable: SMTP_PORT
+    value: "465"
+    availability:
+      - RUNTIME
+  - variable: SMTP_USER
+    value: "noreply@eravstudio.com"
+    availability:
+      - RUNTIME
+  - variable: SMTP_PASS
+    secret: SMTP_PASS
     availability:
       - RUNTIME
