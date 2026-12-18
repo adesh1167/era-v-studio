@@ -72,7 +72,7 @@ export function PaginationControls({
           onClick={() => onPageChange(safePage - 1)}
           disabled={safePage <= 1}
           aria-label="Previous page"
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-surface px-2.5 text-xs font-semibold text-muted-soft transition hover:border-white/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-foreground/15 bg-surface px-2.5 text-xs font-semibold text-muted-soft transition hover:border-foreground/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
         >
           <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span className="hidden sm:inline">Prev</span>
@@ -96,7 +96,7 @@ export function PaginationControls({
               className={`inline-flex h-8 min-w-8 items-center justify-center rounded-lg border px-2 font-mono text-xs font-semibold transition ${
                 entry === safePage
                   ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                  : "border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
+                  : "border-foreground/10 bg-surface text-muted-soft hover:border-foreground/25 hover:text-foreground"
               }`}
             >
               {entry}
@@ -109,7 +109,7 @@ export function PaginationControls({
           onClick={() => onPageChange(safePage + 1)}
           disabled={safePage >= totalPages}
           aria-label="Next page"
-          className="inline-flex h-8 items-center gap-1 rounded-lg border border-white/15 bg-surface px-2.5 text-xs font-semibold text-muted-soft transition hover:border-white/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
+          className="inline-flex h-8 items-center gap-1 rounded-lg border border-foreground/15 bg-surface px-2.5 text-xs font-semibold text-muted-soft transition hover:border-foreground/30 hover:text-foreground disabled:cursor-not-allowed disabled:opacity-40"
         >
           <span className="hidden sm:inline">Next</span>
           <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />

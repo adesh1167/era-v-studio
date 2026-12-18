@@ -151,7 +151,7 @@ export default function AdminAuditLogPage() {
         </Button>
       </div>
 
-      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
+      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto p-1">
         <input
           type="search"
           value={actionFilter}
@@ -161,7 +161,7 @@ export default function AdminAuditLogPage() {
           }}
           placeholder="Action (e.g. job.refund)..."
           aria-label="Filter by action"
-          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
         />
         <input
           type="search"
@@ -172,7 +172,7 @@ export default function AdminAuditLogPage() {
           }}
           placeholder="Actor email or UID..."
           aria-label="Filter by actor"
-          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
         />
         <input
           type="search"
@@ -183,7 +183,7 @@ export default function AdminAuditLogPage() {
           }}
           placeholder="Target or reason..."
           aria-label="Search target or reason"
-          className="h-10 w-44 shrink-0 rounded-xl border border-white/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
         />
         <input
           type="date"
@@ -194,7 +194,7 @@ export default function AdminAuditLogPage() {
           }}
           aria-label="From date"
           title="From date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         <input
           type="date"
@@ -205,7 +205,7 @@ export default function AdminAuditLogPage() {
           }}
           aria-label="To date"
           title="To date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         {hasActiveFilters ? (
           <Button
@@ -299,7 +299,7 @@ export default function AdminAuditLogPage() {
                           {expanded ? "Hide JSON" : "View JSON"}
                         </button>
                         {expanded ? (
-                          <pre className="mt-2 max-w-sm overflow-x-auto rounded-lg border border-white/10 bg-black/60 p-2 font-mono text-[10px] text-muted-soft">
+                          <pre className="mt-2 max-w-sm overflow-x-auto rounded-lg border border-foreground/10 bg-background-alt p-2 font-mono text-[10px] text-muted-soft">
                             {JSON.stringify(
                               { before: entry.before, after: entry.after },
                               null,

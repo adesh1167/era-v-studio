@@ -72,36 +72,36 @@ function GalleryCardSkeleton() {
     >
       <div>
         {/* Card Header */}
-        <div className="flex flex-col gap-2 border-b border-white/10 p-4">
+        <div className="flex flex-col gap-2 border-b border-foreground/10 p-4">
           <div className="flex min-w-0 items-center gap-2">
-            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-white/15" />
-            <div className="h-4 w-3/5 animate-pulse rounded bg-white/10" />
+            <span className="h-2.5 w-2.5 shrink-0 animate-pulse rounded-full bg-foreground/15" />
+            <div className="h-4 w-3/5 animate-pulse rounded bg-foreground/10" />
           </div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <div className="flex items-center gap-1.5">
-              <div className="h-3.5 w-3.5 animate-pulse rounded bg-white/10" />
-              <div className="h-3 w-14 animate-pulse rounded bg-white/10" />
-              <div className="h-3 w-20 animate-pulse rounded bg-white/10" />
+              <div className="h-3.5 w-3.5 animate-pulse rounded bg-foreground/10" />
+              <div className="h-3 w-14 animate-pulse rounded bg-foreground/10" />
+              <div className="h-3 w-20 animate-pulse rounded bg-foreground/10" />
             </div>
-            <div className="h-5 w-20 shrink-0 animate-pulse rounded-full bg-white/10" />
+            <div className="h-5 w-20 shrink-0 animate-pulse rounded-full bg-foreground/10" />
           </div>
         </div>
 
         {/* Card Media Body */}
         <div className="space-y-2.5 p-4">
-          <div className="aspect-[4/5] w-full animate-pulse rounded-xl border border-white/10 bg-white/5" />
+          <div className="aspect-[4/5] w-full animate-pulse rounded-xl border border-foreground/10 bg-foreground/5" />
           <div className="grid grid-cols-2 gap-2">
-            <div className="aspect-square w-full animate-pulse rounded-lg border border-white/10 bg-white/5" />
-            <div className="aspect-square w-full animate-pulse rounded-lg border border-white/10 bg-white/5" />
+            <div className="aspect-square w-full animate-pulse rounded-lg border border-foreground/10 bg-foreground/5" />
+            <div className="aspect-square w-full animate-pulse rounded-lg border border-foreground/10 bg-foreground/5" />
           </div>
         </div>
       </div>
 
       {/* Card Action Bar */}
-      <div className="flex items-center gap-2 border-t border-white/10 px-4 py-3">
-        <div className="h-8 flex-1 animate-pulse rounded-lg bg-white/10" />
-        <div className="h-8 w-20 animate-pulse rounded-lg bg-white/10" />
-        <div className="h-8 w-8 shrink-0 animate-pulse rounded-lg bg-white/10" />
+      <div className="flex items-center gap-2 border-t border-foreground/10 px-4 py-3">
+        <div className="h-8 flex-1 animate-pulse rounded-lg bg-foreground/10" />
+        <div className="h-8 w-20 animate-pulse rounded-lg bg-foreground/10" />
+        <div className="h-8 w-8 shrink-0 animate-pulse rounded-lg bg-foreground/10" />
       </div>
     </Card>
   );
@@ -382,20 +382,20 @@ export function GalleryClient() {
         aria-label="Loading your vault"
         className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14"
       >
-        <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
+        <div className="mb-8 flex flex-col justify-between gap-4 border-b border-foreground/10 pb-6 sm:flex-row sm:items-end">
           <div className="min-w-0 space-y-2">
-            <div className="h-3.5 w-40 animate-pulse rounded bg-white/10" />
-            <div className="h-10 w-52 animate-pulse rounded-lg bg-white/10 sm:h-12" />
-            <div className="h-4 w-72 max-w-full animate-pulse rounded bg-white/10" />
+            <div className="h-3.5 w-40 animate-pulse rounded bg-foreground/10" />
+            <div className="h-10 w-52 animate-pulse rounded-lg bg-foreground/10 sm:h-12" />
+            <div className="h-4 w-72 max-w-full animate-pulse rounded bg-foreground/10" />
           </div>
-          <div className="h-10 w-44 shrink-0 animate-pulse rounded-xl bg-white/10" />
+          <div className="h-10 w-44 shrink-0 animate-pulse rounded-xl bg-foreground/10" />
         </div>
 
         <div className="mb-8 flex flex-wrap items-center gap-2">
-          <div className="h-9 w-16 animate-pulse rounded-lg bg-white/15" />
-          <div className="h-9 w-28 animate-pulse rounded-lg border border-white/10 bg-surface" />
-          <div className="h-9 w-20 animate-pulse rounded-lg border border-white/10 bg-surface" />
-          <div className="h-9 w-28 animate-pulse rounded-lg border border-white/10 bg-surface" />
+          <div className="h-9 w-16 animate-pulse rounded-lg bg-foreground/15" />
+          <div className="h-9 w-28 animate-pulse rounded-lg border border-foreground/10 bg-surface" />
+          <div className="h-9 w-20 animate-pulse rounded-lg border border-foreground/10 bg-surface" />
+          <div className="h-9 w-28 animate-pulse rounded-lg border border-foreground/10 bg-surface" />
         </div>
 
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -423,7 +423,7 @@ export function GalleryClient() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-14">
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
+      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-foreground/10 pb-6 sm:flex-row sm:items-end">
         <div>
           <p className="font-mono text-xs font-semibold tracking-[0.18em] text-primary uppercase">
             Files are kept for 14 days
@@ -467,7 +467,7 @@ export function GalleryClient() {
               className={`relative rounded-lg px-4 py-2 font-mono text-xs font-semibold tracking-wider uppercase transition-colors ${
                 active
                   ? "text-primary-foreground z-1"
-                  : "border border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
+                  : "border border-foreground/10 bg-surface text-muted-soft hover:border-foreground/25 hover:text-foreground"
               }`}
             >
               {active ? (
@@ -493,7 +493,7 @@ export function GalleryClient() {
             type="button"
             onClick={() => setDownloadError(null)}
             aria-label="Dismiss error"
-            className="shrink-0 rounded p-1 text-secondary-light hover:bg-white/10"
+            className="shrink-0 rounded p-1 text-secondary-light hover:bg-foreground/10"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
@@ -562,7 +562,7 @@ export function GalleryClient() {
                 >
                   <div>
                     {/* Card Header */}
-                    <div className="flex flex-col gap-2 border-b border-white/10 p-4">
+                    <div className="flex flex-col gap-2 border-b border-foreground/10 p-4">
                       <div className="flex min-w-0 items-center gap-2">
                         <span
                           className={`h-2.5 w-2.5 shrink-0 rounded-full ${statusDotClass}`}
@@ -629,7 +629,7 @@ export function GalleryClient() {
                             value={job.progress}
                             max={100}
                             aria-label={`${template.name} progress`}
-                            className="mt-3 h-2 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-gradient-to-r [&::-moz-progress-bar]:from-gradient-from [&::-moz-progress-bar]:to-gradient-to [&::-webkit-progress-bar]:bg-white/10 [&::-webkit-progress-value]:bg-gradient-to-r [&::-webkit-progress-value]:from-gradient-from [&::-webkit-progress-value]:to-gradient-to"
+                            className="mt-3 h-2 w-full overflow-hidden rounded-full [&::-moz-progress-bar]:bg-gradient-to-r [&::-moz-progress-bar]:from-gradient-from [&::-moz-progress-bar]:to-gradient-to [&::-webkit-progress-bar]:bg-foreground/10 [&::-webkit-progress-value]:bg-gradient-to-r [&::-webkit-progress-value]:from-gradient-from [&::-webkit-progress-value]:to-gradient-to"
                           />
                         </div>
                       ) : job.status === "failed" ? (
@@ -653,7 +653,7 @@ export function GalleryClient() {
                           </div>
                         </div>
                       ) : isVideo && job.outputUrls[0] ? (
-                        <div className="overflow-hidden rounded-xl border border-white/10 bg-black">
+                        <div className="overflow-hidden rounded-xl border border-foreground/10 bg-black">
                           <video
                             controls
                             playsInline
@@ -675,7 +675,7 @@ export function GalleryClient() {
                           <button
                             type="button"
                             onClick={() => openLightbox(job, 0)}
-                            className="group relative block w-full overflow-hidden rounded-xl border border-white/10 bg-black text-left"
+                            className="group relative block w-full overflow-hidden rounded-xl border border-foreground/10 bg-black text-left"
                           >
                             <img
                               src={job.outputUrls[0]}
@@ -707,7 +707,7 @@ export function GalleryClient() {
                                 type="button"
                                 onClick={() => openLightbox(job, idx + 1)}
                                 aria-label={`Open ${template.name} portrait ${idx + 2}`}
-                                className="overflow-hidden rounded-lg border border-white/10 bg-black transition hover:border-primary-soft"
+                                className="overflow-hidden rounded-lg border border-foreground/10 bg-black transition hover:border-primary-soft"
                               >
                                 <img
                                   src={url}
@@ -750,7 +750,7 @@ export function GalleryClient() {
 
                   {/* Card Action Bar */}
                   {job.status === "completed" && job.outputUrls.length > 0 ? (
-                    <div className="flex flex-wrap items-center gap-2 border-t border-white/10 px-4 py-3">
+                    <div className="flex flex-wrap items-center gap-2 border-t border-foreground/10 px-4 py-3">
                       {isVideo ? (
                         <Button
                           variant="accent-gradient-outline"
@@ -880,7 +880,7 @@ export function GalleryClient() {
       >
         {lightbox && currentLightboxUrl ? (
           <div className="flex flex-col">
-            <div className="flex items-center justify-between gap-4 border-b border-white/10 px-5 py-4">
+            <div className="flex items-center justify-between gap-4 border-b border-foreground/10 px-5 py-4">
               <h1
                 id={lightboxTitleId}
                 className="truncate font-mono text-xs font-bold tracking-wider text-primary-pale uppercase sm:text-sm"
@@ -893,7 +893,7 @@ export function GalleryClient() {
                 autoFocus
                 onClick={closeLightbox}
                 aria-label="Close lightbox"
-                className="shrink-0 text-muted-soft hover:bg-white/15"
+                className="shrink-0 text-muted-soft hover:bg-foreground/15"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </Button>
@@ -910,7 +910,7 @@ export function GalleryClient() {
             </div>
 
             {downloadError ? (
-              <div className="border-t border-white/10 px-5 pt-3">
+              <div className="border-t border-foreground/10 px-5 pt-3">
                 <Alert
                   variant="error"
                   className="px-3.5 py-2 text-xs break-words [overflow-wrap:anywhere]"
@@ -920,7 +920,7 @@ export function GalleryClient() {
               </div>
             ) : null}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-white/10 px-5 py-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-foreground/10 px-5 py-3.5">
               <div className="flex items-center gap-2">
                 <Button
                   variant="secondary"

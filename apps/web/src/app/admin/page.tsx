@@ -290,7 +290,7 @@ export default function AdminOverviewPage() {
             </div>
 
             <div className="grid gap-4 md:grid-cols-2">
-              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-background/70 p-4">
+              <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-foreground/10 bg-background/70 p-4">
                 <input
                   type="checkbox"
                   checked={pauseJobDispatch}
@@ -313,7 +313,7 @@ export default function AdminOverviewPage() {
                 </div>
               </label>
 
-              <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-4">
+              <div className="space-y-2 rounded-xl border border-foreground/10 bg-background/70 p-4">
                 <label
                   htmlFor="maintenance-banner-input"
                   className="block font-mono text-xs font-bold tracking-wider text-muted-soft uppercase"
@@ -328,7 +328,7 @@ export default function AdminOverviewPage() {
                   value={maintenanceBanner}
                   onChange={(e) => setMaintenanceBanner(e.target.value)}
                   placeholder="e.g., Scheduled GPU upgrade in progress (ETA 15 min)..."
-                  className="w-full rounded-lg border border-white/15 bg-surface px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none disabled:opacity-60"
+                  className="w-full rounded-lg border border-foreground/15 bg-surface px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none disabled:opacity-60"
                 />
               </div>
             </div>
@@ -367,7 +367,7 @@ export default function AdminOverviewPage() {
         subtitle="This change takes effect across Studio and the site banner within 30 seconds."
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-white/10 bg-background/70 p-3 text-xs space-y-1">
+          <div className="rounded-xl border border-foreground/10 bg-background/70 p-3 text-xs space-y-1">
             <div>
               Job Dispatch:{" "}
               <span className="font-mono font-bold text-primary-light">
@@ -396,7 +396,7 @@ export default function AdminOverviewPage() {
               value={settingsReason}
               onChange={(e) => setSettingsReason(e.target.value)}
               placeholder="e.g., Pausing dispatch during fal.ai upstream outage"
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
             />
           </div>
 

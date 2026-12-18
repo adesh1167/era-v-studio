@@ -179,7 +179,7 @@ export default function AdminJobsQueuePage() {
   const hasFilters = Boolean(searchQuery.trim() || fromDate || toDate);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="font-display text-2xl tracking-wider uppercase">
@@ -219,11 +219,11 @@ export default function AdminJobsQueuePage() {
               className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                 active
                   ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                  : "border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
+                  : "border-foreground/10 bg-surface text-muted-soft hover:border-foreground/25 hover:text-foreground"
               }`}
             >
               <span>{tab.label}</span>
-              <span className="rounded bg-black/40 px-1.5 py-1 text-trim font-mono text-[10px]">
+              <span className="rounded bg-foreground/10 px-1.5 py-1 text-trim font-mono text-[10px]">
                 {count}
               </span>
             </button>
@@ -246,7 +246,7 @@ export default function AdminJobsQueuePage() {
             }}
             placeholder="Search job ID, email, UID, template, or format..."
             aria-label="Search jobs"
-            className="h-10 w-full rounded-xl border border-white/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+            className="h-10 w-full rounded-xl border border-foreground/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
           />
         </div>
         <input
@@ -258,7 +258,7 @@ export default function AdminJobsQueuePage() {
           }}
           aria-label="From date"
           title="From date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         <input
           type="date"
@@ -269,7 +269,7 @@ export default function AdminJobsQueuePage() {
           }}
           aria-label="To date"
           title="To date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         {hasFilters ? (
           <Button
@@ -492,7 +492,7 @@ export default function AdminJobsQueuePage() {
                 value={actionReason}
                 onChange={(e) => setActionReason(e.target.value)}
                 placeholder="e.g., Worker timeout during peak traffic"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">

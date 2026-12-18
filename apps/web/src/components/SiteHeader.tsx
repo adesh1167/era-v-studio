@@ -36,7 +36,7 @@ export function SiteHeader() {
       : NAV_ITEMS;
 
   return (
-    <header className="sticky top-0 z-40 border-b border-white/10 bg-background/85 backdrop-blur-md">
+    <header className="sticky top-0 z-40 border-b border-foreground/10 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:px-6">
         <Link
           href="/"
@@ -57,7 +57,7 @@ export function SiteHeader() {
 
         <nav
           aria-label="Primary navigation"
-          className="hidden items-center gap-1 rounded-xl border border-white/10 bg-surface/80 p-1 md:flex"
+          className="hidden items-center gap-1 rounded-xl border border-foreground/10 bg-surface/80 p-1 md:flex"
         >
           {navItems.map((item) => {
             const active =
@@ -160,7 +160,7 @@ export function SiteHeader() {
             animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.2 }}
-            className="overflow-hidden border-t border-white/10 bg-background-alt"
+            className="overflow-hidden border-t border-foreground/10 bg-background-alt"
           >
             <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-3 sm:px-6">
               <Link
@@ -170,7 +170,7 @@ export function SiteHeader() {
                 className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
                   pathname === "/"
                     ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
-                    : "text-muted-soft hover:bg-white/5 hover:text-foreground"
+                    : "text-muted-soft hover:bg-foreground/5 hover:text-foreground"
                 }`}
               >
                 <Home className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
@@ -192,7 +192,7 @@ export function SiteHeader() {
                     className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase md:hidden ${
                       active
                         ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
-                        : "text-muted-soft hover:bg-white/5 hover:text-foreground"
+                        : "text-muted-soft hover:bg-foreground/5 hover:text-foreground"
                     }`}
                   >
                     <Icon
@@ -211,7 +211,7 @@ export function SiteHeader() {
                 className={`flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider uppercase ${
                   pathname === "/support"
                     ? "border border-primary-soft/35 bg-primary/10 text-primary-light"
-                    : "text-muted-soft hover:bg-white/5 hover:text-foreground"
+                    : "text-muted-soft hover:bg-foreground/5 hover:text-foreground"
                 }`}
               >
                 <Mail className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
@@ -219,14 +219,14 @@ export function SiteHeader() {
               </Link>
 
               {!loading && user ? (
-                <div className="mt-1 border-t border-white/10 pt-2">
+                <div className="mt-1 border-t border-foreground/10 pt-2">
                   <button
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
                       void signOutUser();
                     }}
-                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
+                    className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-foreground/5 hover:text-foreground"
                   >
                     <LogOut
                       className="h-3.5 w-3.5 shrink-0 text-secondary-soft"
@@ -238,11 +238,11 @@ export function SiteHeader() {
               ) : null}
 
               {!loading && !user ? (
-                <div className="mt-1 border-t border-white/10 pt-2">
+                <div className="mt-1 border-t border-foreground/10 pt-2">
                   <Link
                     href="/login"
                     onClick={() => setMenuOpen(false)}
-                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-white/5 hover:text-foreground"
+                    className="flex items-center gap-2.5 rounded-lg px-3 py-2.5 text-xs font-semibold tracking-wider text-muted-soft uppercase hover:bg-foreground/5 hover:text-foreground"
                   >
                     <LogIn
                       className="h-3.5 w-3.5 shrink-0 text-primary"

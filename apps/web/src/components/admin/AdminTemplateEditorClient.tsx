@@ -664,7 +664,7 @@ export function AdminTemplateEditorClient() {
             return (
               <div
                 key={item.slot}
-                className="flex flex-col justify-between gap-3 rounded-xl border border-white/10 bg-background/70 p-3"
+                className="flex flex-col justify-between gap-3 rounded-xl border border-foreground/10 bg-background/70 p-3"
               >
                 <div className="space-y-2">
                   <div className="flex items-center justify-between gap-2">
@@ -677,7 +677,7 @@ export function AdminTemplateEditorClient() {
                       </Badge>
                     ) : null}
                   </div>
-                  <div className="aspect-[4/3] overflow-hidden rounded-lg border border-white/10 bg-surface">
+                  <div className="aspect-[4/3] overflow-hidden rounded-lg border border-foreground/10 bg-surface">
                     {item.previewUrl ? (
                       item.isVideo ? (
                         <video
@@ -705,7 +705,7 @@ export function AdminTemplateEditorClient() {
                   </div>
                 </div>
 
-                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-semibold tracking-wider text-foreground uppercase transition hover:bg-white/10">
+                <label className="inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-lg border border-foreground/15 bg-foreground/5 px-3 py-2 text-xs font-semibold tracking-wider text-foreground uppercase transition hover:bg-foreground/10">
                   {busy ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                   ) : (
@@ -752,7 +752,7 @@ export function AdminTemplateEditorClient() {
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition ${
                   activeRole === role
                     ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                    : "border-white/10 bg-background/60 text-muted-soft hover:text-foreground"
+                    : "border-foreground/10 bg-background/60 text-muted-soft hover:text-foreground"
                 }`}
               >
                 {role}
@@ -762,7 +762,7 @@ export function AdminTemplateEditorClient() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-background/70 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-foreground/10 bg-background/70 p-3">
           <div className="flex flex-wrap items-center gap-3">
             <Button
               variant="primary"
@@ -877,7 +877,7 @@ export function AdminTemplateEditorClient() {
               rows={16}
               value={rawAnnotationJson}
               onChange={(e) => setRawAnnotationJson(e.target.value)}
-              className="w-full rounded-xl border border-white/15 bg-background p-3 font-mono text-xs text-foreground"
+              className="w-full rounded-xl border border-foreground/15 bg-background p-3 font-mono text-xs text-foreground"
             />
             <div className="flex justify-end">
               <Button
@@ -908,7 +908,7 @@ export function AdminTemplateEditorClient() {
                       setSupportsCouplesMode(true);
                     }
                   }}
-                  className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
                 >
                   <option value="solo_swap">solo_swap (Replace 1 Lead)</option>
                   <option value="duo_swap">duo_swap (Replace 2 Leads)</option>
@@ -933,7 +933,7 @@ export function AdminTemplateEditorClient() {
                       style: e.target.value as TemplateStyle,
                     }))
                   }
-                  className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
                 >
                   <option value="stylized_game_art">stylized_game_art</option>
                   <option value="photorealistic">photorealistic</option>
@@ -952,7 +952,7 @@ export function AdminTemplateEditorClient() {
                       aspectRatio: e.target.value as TargetAspectRatio,
                     }))
                   }
-                  className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
                 >
                   {TARGET_ASPECT_RATIO_OPTIONS.map((opt) => {
                     const label =
@@ -987,7 +987,7 @@ export function AdminTemplateEditorClient() {
                     sceneSummary: e.target.value,
                   }))
                 }
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               />
             </div>
 
@@ -1005,7 +1005,7 @@ export function AdminTemplateEditorClient() {
                       lightingAndPalette: e.target.value,
                     }))
                   }
-                  className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
                 />
               </div>
 
@@ -1025,7 +1025,7 @@ export function AdminTemplateEditorClient() {
                         .filter(Boolean),
                     }))
                   }
-                  className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                  className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
                 />
               </div>
             </div>
@@ -1033,7 +1033,7 @@ export function AdminTemplateEditorClient() {
             {currentRoleAnnotation.role === "base" &&
             (currentRoleAnnotation.detectedFaces?.length ?? 0) > 0 &&
             currentRoleAnnotation.r2Url ? (
-              <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-3.5">
+              <div className="space-y-2 rounded-xl border border-foreground/10 bg-background/70 p-3.5">
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-xs font-bold text-muted-soft uppercase">
                     Detected Face Targets
@@ -1108,7 +1108,7 @@ export function AdminTemplateEditorClient() {
                 return (
                   <div
                     key={`${slot.slotId}-${idx}`}
-                    className="grid gap-2.5 rounded-xl border border-white/10 bg-background/70 p-3 sm:grid-cols-3"
+                    className="grid gap-2.5 rounded-xl border border-foreground/10 bg-background/70 p-3 sm:grid-cols-3"
                   >
                     <select
                       value={slot.slotId}
@@ -1118,7 +1118,7 @@ export function AdminTemplateEditorClient() {
                             .value as ReplaceableSlotAnnotation["slotId"],
                         })
                       }
-                      className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                      className="rounded-lg border border-foreground/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
                     >
                       <option value="solo">solo</option>
                       <option value="male_lead">male_lead</option>
@@ -1133,7 +1133,7 @@ export function AdminTemplateEditorClient() {
                             .value as ReplaceableSlotAnnotation["genderPresentation"],
                         })
                       }
-                      className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                      className="rounded-lg border border-foreground/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
                     >
                       <option value="neutral">neutral</option>
                       <option value="male">male</option>
@@ -1165,7 +1165,7 @@ export function AdminTemplateEditorClient() {
                         updateSlot({ position: e.target.value })
                       }
                       placeholder="Position"
-                      className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                      className="rounded-lg border border-foreground/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
                     />
                     <input
                       type="text"
@@ -1174,7 +1174,7 @@ export function AdminTemplateEditorClient() {
                         updateSlot({ clothing: e.target.value })
                       }
                       placeholder="Clothing"
-                      className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                      className="rounded-lg border border-foreground/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
                     />
                     <input
                       type="text"
@@ -1183,7 +1183,7 @@ export function AdminTemplateEditorClient() {
                         updateSlot({ poseAndExpression: e.target.value })
                       }
                       placeholder="Pose & expression"
-                      className="rounded-lg border border-white/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
+                      className="rounded-lg border border-foreground/15 bg-surface px-2.5 py-1.5 text-xs text-foreground"
                     />
                   </div>
                 );
@@ -1209,7 +1209,7 @@ export function AdminTemplateEditorClient() {
               onChange={(e) =>
                 setStatus(e.target.value as TemplatePublishStatus)
               }
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               <option value="live">live</option>
               <option value="draft">draft</option>
@@ -1224,7 +1224,7 @@ export function AdminTemplateEditorClient() {
             <select
               value={worldId}
               onChange={(e) => setWorldId(e.target.value as GameWorldId)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               {GAME_WORLDS.map((w) => (
                 <option key={w.id} value={w.id}>
@@ -1243,7 +1243,7 @@ export function AdminTemplateEditorClient() {
               onChange={(e) =>
                 setRecommendedOutput(e.target.value as OutputType)
               }
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               <option value="selfie_pack">selfie_pack</option>
               <option value="video_5s">video_5s</option>
@@ -1260,7 +1260,7 @@ export function AdminTemplateEditorClient() {
               type="number"
               value={sortOrder}
               onChange={(e) => setSortOrder(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 font-mono text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 font-mono text-sm text-foreground"
             />
           </div>
         </div>
@@ -1281,7 +1281,7 @@ export function AdminTemplateEditorClient() {
                   setDefaultPlacementAction("replace");
                 }
               }}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               <option value="replace">
                 Replace Only (Swap existing character in scene)
@@ -1313,7 +1313,7 @@ export function AdminTemplateEditorClient() {
                   e.target.value as CharacterPlacementAction
                 )
               }
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground disabled:opacity-50"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground disabled:opacity-50"
             >
               <option value="add">
                 Default to &ldquo;Join Scene (Add Me)&rdquo;
@@ -1325,7 +1325,7 @@ export function AdminTemplateEditorClient() {
           </div>
         </div>
 
-        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-white/10 bg-background/70 p-3.5">
+        <label className="flex cursor-pointer items-start gap-3 rounded-xl border border-foreground/10 bg-background/70 p-3.5">
           <input
             type="checkbox"
             checked={supportsCouplesMode}
@@ -1354,7 +1354,7 @@ export function AdminTemplateEditorClient() {
               type="text"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
@@ -1365,7 +1365,7 @@ export function AdminTemplateEditorClient() {
               type="text"
               value={tagline}
               onChange={(e) => setTagline(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
         </div>
@@ -1379,7 +1379,7 @@ export function AdminTemplateEditorClient() {
               type="text"
               value={badge}
               onChange={(e) => setBadge(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
@@ -1390,7 +1390,7 @@ export function AdminTemplateEditorClient() {
               type="text"
               value={eraTag}
               onChange={(e) => setEraTag(e.target.value)}
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
           <div className="space-y-1">
@@ -1402,7 +1402,7 @@ export function AdminTemplateEditorClient() {
               onChange={(e) =>
                 setFormatTag(e.target.value as TemplateFormatTag)
               }
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               <option value="Selfie Flagship">Selfie Flagship</option>
               <option value="Video Transition">Video Transition</option>
@@ -1420,7 +1420,7 @@ export function AdminTemplateEditorClient() {
             rows={2}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+            className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
 
@@ -1432,7 +1432,7 @@ export function AdminTemplateEditorClient() {
             rows={3}
             value={imagePrompt}
             onChange={(e) => setImagePrompt(e.target.value)}
-            className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+            className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
 
@@ -1444,7 +1444,7 @@ export function AdminTemplateEditorClient() {
             rows={3}
             value={videoMotionPrompt}
             onChange={(e) => setVideoMotionPrompt(e.target.value)}
-            className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+            className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
 
@@ -1456,7 +1456,7 @@ export function AdminTemplateEditorClient() {
             type="text"
             value={negativePrompt}
             onChange={(e) => setNegativePrompt(e.target.value)}
-            className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+            className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
           />
         </div>
       </Card>
@@ -1468,7 +1468,7 @@ export function AdminTemplateEditorClient() {
         subtitle={`Updates Firestore templates/${templateId}, syncs R2 templates/manifest.json, and invalidates Web + Worker caches.`}
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-white/10 bg-background/70 p-3 text-xs space-y-1">
+          <div className="rounded-xl border border-foreground/10 bg-background/70 p-3 text-xs space-y-1">
             <div>
               Publish Status:{" "}
               <span className="font-mono font-bold text-primary-light uppercase">
@@ -1521,7 +1521,7 @@ export function AdminTemplateEditorClient() {
               value={saveReason}
               onChange={(e) => setSaveReason(e.target.value)}
               placeholder="e.g., Updated base artwork & locked couples slots"
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
             />
           </div>
 

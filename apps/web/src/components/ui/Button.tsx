@@ -20,16 +20,16 @@ const VARIANT_CLASSES: Record<ButtonVariant, string> = {
   "primary-rich":
     "bg-brand-gradient-rich text-primary-foreground hud-glow-primary-lg hover:brightness-110",
   secondary:
-    "border border-white/15 bg-white/5 text-foreground hover:bg-white/10",
+    "border border-foreground/15 bg-foreground/5 text-foreground hover:bg-foreground/10",
   surface:
-    "border border-white/15 bg-surface/80 text-foreground backdrop-blur-md hover:border-primary-soft/40 hover:bg-white/10",
+    "border border-foreground/15 bg-surface/80 text-foreground backdrop-blur-md hover:border-primary-soft/40 hover:bg-foreground/10",
   "accent-outline":
     "border border-primary-soft/35 bg-primary/10 text-primary-light hover:bg-primary/20",
   "accent-gradient-outline":
     "border border-primary-soft/35 bg-gradient-to-r from-gradient-from/20 to-gradient-to/20 text-primary-pale hover:brightness-115",
   success: "bg-success-soft text-background hover:bg-success-light",
   ghost: "text-muted-soft hover:text-foreground",
-  icon: "border border-white/15 bg-surface text-muted-soft hover:border-primary-soft/40 hover:text-foreground",
+  icon: "border border-foreground/15 bg-surface text-muted-soft hover:border-primary-soft/40 hover:text-foreground",
 };
 
 const SIZE_CLASSES: Record<ButtonSize, string> = {

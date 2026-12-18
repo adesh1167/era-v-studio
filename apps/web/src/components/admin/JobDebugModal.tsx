@@ -127,7 +127,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
       ) : (
         <div className="space-y-4 max-h-[75vh] overflow-y-auto pr-1">
           {/* Top Bar: Run selector + Copy JSON */}
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-foreground/10 pb-3">
             <div className="flex flex-wrap items-center gap-1.5">
               {allRuns.map((run, idx) => {
                 const isSelected = idx === selectedRunIndex;
@@ -139,7 +139,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     className={`rounded-lg border px-2.5 py-1 font-mono text-[11px] transition ${
                       isSelected
                         ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                        : "border-white/10 bg-background/60 text-muted-soft hover:text-foreground"
+                        : "border-foreground/10 bg-background/60 text-muted-soft hover:text-foreground"
                     }`}
                   >
                     {idx === 0 ? "Latest" : `Prev`} (Attempt #{run.attemptNumber}
@@ -180,7 +180,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 className={`rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition ${
                   activeTab === tab.id
                     ? "border-primary-soft/45 bg-primary/15 text-primary-light"
-                    : "border-white/10 bg-background/60 text-muted-soft hover:text-foreground"
+                    : "border-foreground/10 bg-background/60 text-muted-soft hover:text-foreground"
                 }`}
               >
                 {tab.label}
@@ -191,7 +191,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
           {/* Overview Tab */}
           {activeTab === "overview" ? (
             <div className="space-y-4">
-              <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-white/10 bg-background/70 p-3 text-xs">
+              <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-foreground/10 bg-background/70 p-3 text-xs">
                 <div>
                   <div className="font-mono text-[10px] text-muted uppercase">
                     Status / Stage
@@ -268,12 +268,12 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     </div>
                   ) : null}
                   {activeTrace.error.body !== undefined ? (
-                    <pre className="max-h-40 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                    <pre className="max-h-40 overflow-auto rounded-lg bg-background-alt p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                       {formatJson(activeTrace.error.body)}
                     </pre>
                   ) : null}
                   {activeTrace.error.stack ? (
-                    <pre className="max-h-48 overflow-auto rounded-lg bg-black/50 p-2.5 font-mono text-[11px] text-muted-soft whitespace-pre-wrap">
+                    <pre className="max-h-48 overflow-auto rounded-lg bg-background-alt p-2.5 font-mono text-[11px] text-muted-soft whitespace-pre-wrap">
                       {activeTrace.error.stack}
                     </pre>
                   ) : null}
@@ -281,7 +281,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               ) : null}
 
               {activeTrace.dispatchDiagnostics ? (
-                <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+                <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <div className="font-mono text-[10px] font-bold text-muted uppercase">
                     Dispatch Diagnostics
                   </div>
@@ -291,7 +291,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 </div>
               ) : null}
 
-              <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+              <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Runtime Config
                 </div>
@@ -329,7 +329,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 })()}
               </div>
 
-              <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-3">
+              <div className="space-y-2 rounded-xl border border-foreground/10 bg-background/70 p-3">
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Timeline Events ({activeTrace.events.length})
                 </div>
@@ -337,7 +337,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                   {activeTrace.events.map((ev, idx) => (
                     <div
                       key={`${ev.stage}-${ev.timestamp}-${idx}`}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-white/5 bg-surface/60 px-2.5 py-1.5 font-mono text-[11px]"
+                      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-foreground/5 bg-surface/60 px-2.5 py-1.5 font-mono text-[11px]"
                     >
                       <div className="flex items-center gap-2">
                         <Badge
@@ -375,7 +375,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               </Alert>
             ) : (
               <div className="space-y-4">
-                <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-white/10 bg-background/70 p-3 font-mono text-xs">
+                <div className="grid gap-3 sm:grid-cols-4 rounded-xl border border-foreground/10 bg-background/70 p-3 font-mono text-xs">
                   <div>
                     <div className="text-[10px] text-muted uppercase">Model</div>
                     <div className="mt-0.5 text-foreground">
@@ -419,7 +419,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                   </Alert>
                 ) : null}
 
-                <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+                <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <div className="font-mono text-[10px] font-bold text-muted uppercase">
                     Placement Directive
                   </div>
@@ -429,7 +429,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 </div>
 
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+                  <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                     <div className="font-mono text-[10px] font-bold text-muted uppercase">
                       Target Faces ({activeTrace.promptDirector.targetFaces.length})
                     </div>
@@ -437,7 +437,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                       {formatJson(activeTrace.promptDirector.targetFaces)}
                     </pre>
                   </div>
-                  <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+                  <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                     <div className="font-mono text-[10px] font-bold text-muted uppercase">
                       Frozen Faces ({activeTrace.promptDirector.frozenFaces.length})
                     </div>
@@ -448,7 +448,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 </div>
 
                 {activeTrace.promptDirector.parsedResult ? (
-                  <div className="space-y-2 rounded-xl border border-white/10 bg-background/70 p-3">
+                  <div className="space-y-2 rounded-xl border border-foreground/10 bg-background/70 p-3">
                     <div className="font-mono text-[10px] font-bold text-muted uppercase">
                       Generated FLUX Prompts (
                       {activeTrace.promptDirector.parsedResult.fluxPrompts.length}
@@ -460,7 +460,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                           <div className="font-mono text-[10px] text-primary-light">
                             fluxPrompts[{idx}]
                           </div>
-                          <pre className="rounded-lg bg-black/50 p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                          <pre className="rounded-lg bg-background-alt p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                             {p}
                           </pre>
                         </div>
@@ -471,7 +471,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                         <div className="font-mono text-[10px] text-primary-light">
                           klingPrompt
                         </div>
-                        <pre className="rounded-lg bg-black/50 p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                        <pre className="rounded-lg bg-background-alt p-2.5 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                           {activeTrace.promptDirector.parsedResult.klingPrompt}
                         </pre>
                       </div>
@@ -480,7 +480,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 ) : null}
 
                 {activeTrace.promptDirector.usageMetadata ? (
-                  <div className="space-y-1 rounded-xl border border-white/10 bg-background/70 p-3">
+                  <div className="space-y-1 rounded-xl border border-foreground/10 bg-background/70 p-3">
                     <div className="font-mono text-[10px] font-bold text-muted uppercase">
                       Gemini Token Usage
                     </div>
@@ -490,7 +490,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                   </div>
                 ) : null}
 
-                <details className="rounded-xl border border-white/10 bg-background/70 p-3">
+                <details className="rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <summary className="cursor-pointer font-mono text-xs font-bold text-muted-soft uppercase">
                     Context Payload (Sent to Gemini)
                   </summary>
@@ -499,7 +499,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                   </pre>
                 </details>
 
-                <details className="rounded-xl border border-white/10 bg-background/70 p-3">
+                <details className="rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <summary className="cursor-pointer font-mono text-xs font-bold text-muted-soft uppercase">
                     Raw Gemini Response Text
                   </summary>
@@ -508,7 +508,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                   </pre>
                 </details>
 
-                <details className="rounded-xl border border-white/10 bg-background/70 p-3">
+                <details className="rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <summary className="cursor-pointer font-mono text-xs font-bold text-muted-soft uppercase">
                     Director System Prompt
                   </summary>
@@ -535,7 +535,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               {activeTrace.imageGeneration.map((call, idx) => (
                 <div
                   key={`img-${call.kind}-${call.variationIndex}-${call.attempt}-${idx}`}
-                  className="space-y-2.5 rounded-xl border border-white/10 bg-background/70 p-3.5"
+                  className="space-y-2.5 rounded-xl border border-foreground/10 bg-background/70 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -583,7 +583,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     <div className="font-mono text-[10px] text-muted uppercase">
                       Final Prompt Sent
                     </div>
-                    <pre className="rounded-lg bg-black/50 p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                    <pre className="rounded-lg bg-background-alt p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                       {call.finalPrompt}
                     </pre>
                   </div>
@@ -593,7 +593,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                       <summary className="cursor-pointer font-mono text-[11px] text-muted-soft">
                         Director Prompt (Before Guardrail)
                       </summary>
-                      <pre className="mt-1 rounded-lg bg-black/40 p-2 font-mono text-[11px] text-muted-soft whitespace-pre-wrap">
+                      <pre className="mt-1 rounded-lg bg-background-alt p-2 font-mono text-[11px] text-muted-soft whitespace-pre-wrap">
                         {call.directorPrompt}
                       </pre>
                     </details>
@@ -609,7 +609,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     <summary className="cursor-pointer font-mono text-[11px] text-muted-soft">
                       Request Payload &amp; Raw Response
                     </summary>
-                    <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-black/40 p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                    <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-background-alt p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                       {formatJson({
                         requestPayload: call.requestPayload,
                         rawResponse: call.rawResponse ?? null,
@@ -622,7 +622,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               {activeTrace.videoGeneration.map((call, idx) => (
                 <div
                   key={`vid-${call.clipIndex}-${call.attempt}-${idx}`}
-                  className="space-y-2.5 rounded-xl border border-white/10 bg-background/70 p-3.5"
+                  className="space-y-2.5 rounded-xl border border-foreground/10 bg-background/70 p-3.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
@@ -672,7 +672,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                     <summary className="cursor-pointer font-mono text-[11px] text-muted-soft">
                       Request Payload &amp; Raw Response
                     </summary>
-                    <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-black/40 p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+                    <pre className="mt-1 max-h-56 overflow-auto rounded-lg bg-background-alt p-2 font-mono text-[11px] text-foreground whitespace-pre-wrap">
                       {formatJson({
                         requestPayload: call.requestPayload,
                         extractedLastFrameUrl: call.extractedLastFrameUrl ?? null,
@@ -688,7 +688,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
           {/* Template & Prep Tab */}
           {activeTab === "context" ? (
             <div className="space-y-4">
-              <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+              <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Image Prep ({activeTrace.imagePrep.length})
                 </div>
@@ -698,7 +698,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
               </div>
 
               {activeTrace.postProcessing ? (
-                <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+                <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                   <div className="font-mono text-[10px] font-bold text-muted uppercase">
                     FFmpeg Post-Processing
                   </div>
@@ -708,7 +708,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 </div>
               ) : null}
 
-              <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+              <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Annotations Snapshot
                 </div>
@@ -717,7 +717,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
                 </pre>
               </div>
 
-              <div className="space-y-1.5 rounded-xl border border-white/10 bg-background/70 p-3">
+              <div className="space-y-1.5 rounded-xl border border-foreground/10 bg-background/70 p-3">
                 <div className="font-mono text-[10px] font-bold text-muted uppercase">
                   Template Snapshot
                 </div>
@@ -730,7 +730,7 @@ export function JobDebugModal({ jobId, onClose }: JobDebugModalProps) {
 
           {/* Raw JSON Tab */}
           {activeTab === "raw" ? (
-            <pre className="max-h-[60vh] overflow-auto rounded-xl border border-white/10 bg-black/60 p-3 font-mono text-[11px] text-foreground whitespace-pre-wrap">
+            <pre className="max-h-[60vh] overflow-auto rounded-xl border border-foreground/10 bg-background-alt p-3 font-mono text-[11px] text-foreground whitespace-pre-wrap">
               {formatJson(activeTrace)}
             </pre>
           ) : null}

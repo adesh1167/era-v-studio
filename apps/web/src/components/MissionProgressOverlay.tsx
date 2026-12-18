@@ -207,7 +207,7 @@ export function MissionProgressOverlay() {
     >
       <div className="flex flex-col">
         {/* Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-6">
+        <div className="flex items-start justify-between gap-4 border-b border-foreground/10 px-5 py-4 sm:px-6">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span
@@ -239,7 +239,7 @@ export function MissionProgressOverlay() {
             autoFocus
             onClick={handleDismiss}
             aria-label="Close progress window"
-            className="shrink-0 text-muted-soft hover:bg-white/15"
+            className="shrink-0 text-muted-soft hover:bg-foreground/15"
           >
             <X className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -288,7 +288,7 @@ export function MissionProgressOverlay() {
                   Uploading your selfie...
                 </p>
 
-                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-foreground/10">
                   <div className="bg-brand-gradient-rich h-full w-1/3 animate-pulse rounded-full" />
                   <progress
                     aria-label="Starting your creation"
@@ -332,7 +332,7 @@ export function MissionProgressOverlay() {
 
                 {trackedJob.status !== "failed" ? (
                   <>
-                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className="relative h-2.5 w-full overflow-hidden rounded-full bg-foreground/10">
                       <div
                         style={{ width: `${trackedJob.progress}%` }}
                         className="bg-brand-gradient-rich h-full rounded-full transition-[width] duration-300"
@@ -371,7 +371,7 @@ export function MissionProgressOverlay() {
                                 ? "border-success-soft/35 bg-success/10 text-success-pale"
                                 : isCurrent
                                   ? "border-primary-soft/45 bg-primary/15 text-primary-pale"
-                                  : "border-white/10 bg-white/[0.02] text-subtle"
+                                  : "border-foreground/10 bg-foreground/[0.02] text-subtle"
                             }`}
                           >
                             {isDone ? (
@@ -477,7 +477,7 @@ export function MissionProgressOverlay() {
                       </span>
                     </div>
 
-                    <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-white/10">
+                    <div className="relative mt-3 h-2 w-full overflow-hidden rounded-full bg-foreground/10">
                       <div
                         style={{ width: `${job.progress}%` }}
                         className="bg-brand-gradient-rich h-full rounded-full transition-[width] duration-300"
@@ -494,7 +494,7 @@ export function MissionProgressOverlay() {
               })}
             </ul>
           ) : latestFallbackJob ? (
-            <div className="rounded-xl border border-white/10 bg-surface/90 p-4">
+            <div className="rounded-xl border border-foreground/10 bg-surface/90 p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="primary" size="xs">
@@ -532,7 +532,7 @@ export function MissionProgressOverlay() {
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-white/10 px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-foreground/10 px-5 py-4 sm:px-6">
           {isLaunchFailure ? (
             <>
               {!isPreQueueFailure ? (

@@ -263,7 +263,7 @@ export function MissionCostCarousel({
                   </h3>
                   {option.recommended ? (
                     <Badge variant="primary" size="xs" className="mt-1.5">
-                      Recommended
+                      Popular
                     </Badge>
                   ) : null}
                 </div>
@@ -278,7 +278,7 @@ export function MissionCostCarousel({
               </div>
 
               <div className="space-y-3">
-                <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-background/75 px-3.5 py-2.5">
+                <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/10 bg-background/75 px-3.5 py-2.5">
                   <span className="font-mono text-[10px] tracking-widest text-muted uppercase">
                     Delivery
                   </span>

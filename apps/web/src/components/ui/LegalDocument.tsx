@@ -17,7 +17,7 @@ export function LegalDocument({
 }: LegalDocumentProps) {
   return (
     <article className="mx-auto max-w-3xl space-y-6 px-4 py-16 text-sm leading-relaxed text-muted-soft sm:px-6">
-      <header className="space-y-2 border-b border-white/10 pb-6">
+      <header className="space-y-2 border-b border-foreground/10 pb-6">
         <p className="font-mono text-xs font-semibold tracking-[0.18em] text-primary uppercase">
           Legal Documentation
         </p>

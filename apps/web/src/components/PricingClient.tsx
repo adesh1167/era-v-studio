@@ -429,7 +429,7 @@ export function PricingClient({
           <div
             role="group"
             aria-label="Billing currency"
-            className="inline-flex rounded-xl border border-white/15 bg-surface p-1"
+            className="inline-flex rounded-xl border border-foreground/15 bg-surface p-1"
           >
             <Button
               variant={currency === "USD" ? "primary" : "ghost"}
@@ -576,7 +576,7 @@ export function PricingClient({
           tabIndex={0}
           role="region"
           aria-labelledby="credit-costs-caption"
-          className="pricing-table-wrapper hidden rounded-2xl border border-white/10 bg-surface md:block"
+          className="pricing-table-wrapper hidden rounded-2xl border border-foreground/10 bg-surface md:block"
         >
           <table className="pricing-table text-left text-sm">
             <caption id="credit-costs-caption" className="visually-hidden">
@@ -584,23 +584,23 @@ export function PricingClient({
             </caption>
             <thead className="bg-surface-elevated font-mono text-xs font-semibold tracking-wider text-muted-soft uppercase">
               <tr>
-                <th scope="col" className="border-b border-white/10 px-5 py-3.5">
+                <th scope="col" className="border-b border-foreground/10 px-5 py-3.5">
                   Format
                 </th>
-                <th scope="col" className="border-b border-white/10 px-5 py-3.5">
+                <th scope="col" className="border-b border-foreground/10 px-5 py-3.5">
                   Credits
                 </th>
-                <th scope="col" className="border-b border-white/10 px-5 py-3.5">
+                <th scope="col" className="border-b border-foreground/10 px-5 py-3.5">
                   Delivery
                 </th>
-                <th scope="col" className="border-b border-white/10 px-5 py-3.5">
+                <th scope="col" className="border-b border-foreground/10 px-5 py-3.5">
                   Details
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-white/10">
               {COST_ROWS.map(({ option, delivery }) => (
-                <tr key={option.type} className="hover:bg-white/[0.02]">
+                <tr key={option.type} className="hover:bg-foreground/[0.025]">
                   <th
                     scope="row"
                     className="bg-surface px-5 py-4 font-semibold whitespace-nowrap text-foreground"
@@ -609,7 +609,7 @@ export function PricingClient({
                       <span>{option.label}</span>
                       {option.recommended ? (
                         <Badge variant="primary" size="xs">
-                          Recommended
+                          Popular
                         </Badge>
                       ) : null}
                     </div>

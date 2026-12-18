@@ -159,8 +159,8 @@ export function ContactClient() {
         {/* SectionHeading skeleton */}
         <div className="space-y-2">
           <div className="h-3.5 w-28 animate-pulse rounded bg-primary/25" />
-          <div className="h-9 w-36 animate-pulse rounded-lg bg-white/10 sm:h-10" />
-          <div className="h-4 w-full max-w-xl animate-pulse rounded bg-white/5" />
+          <div className="h-9 w-36 animate-pulse rounded-lg bg-foreground/10 sm:h-10" />
+          <div className="h-4 w-full max-w-xl animate-pulse rounded bg-foreground/5" />
         </div>
 
         {/* 2-Column Layout: Recent Tickets left, Sticky New Support Request right */}
@@ -169,10 +169,10 @@ export function ContactClient() {
           <div className="min-w-0 space-y-4">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5">
-                <div className="h-7 w-40 animate-pulse rounded bg-white/10" />
-                <div className="h-5 w-7 animate-pulse rounded-full bg-white/10" />
+                <div className="h-7 w-40 animate-pulse rounded bg-foreground/10" />
+                <div className="h-5 w-7 animate-pulse rounded-full bg-foreground/10" />
               </div>
-              <div className="h-9 w-24 animate-pulse rounded-lg border border-white/10 bg-white/5" />
+              <div className="h-9 w-24 animate-pulse rounded-lg border border-foreground/10 bg-foreground/5" />
             </div>
 
             <div className="space-y-3">
@@ -181,19 +181,19 @@ export function ContactClient() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
-                        <div className="h-4 w-44 animate-pulse rounded bg-white/10" />
-                        <div className="h-3.5 w-16 animate-pulse rounded bg-white/5" />
+                        <div className="h-4 w-44 animate-pulse rounded bg-foreground/10" />
+                        <div className="h-3.5 w-16 animate-pulse rounded bg-foreground/5" />
                       </div>
-                      <div className="h-3 w-36 animate-pulse rounded bg-white/5" />
+                      <div className="h-3 w-36 animate-pulse rounded bg-foreground/5" />
                     </div>
                     <div className="flex items-center gap-2">
-                      <div className="h-5 w-16 animate-pulse rounded-full bg-white/10" />
-                      <div className="h-4 w-4 animate-pulse rounded bg-white/10" />
+                      <div className="h-5 w-16 animate-pulse rounded-full bg-foreground/10" />
+                      <div className="h-4 w-4 animate-pulse rounded bg-foreground/10" />
                     </div>
                   </div>
                   <div className="mt-3 space-y-1.5">
-                    <div className="h-3.5 w-full animate-pulse rounded bg-white/5" />
-                    <div className="h-3.5 w-3/4 animate-pulse rounded bg-white/5" />
+                    <div className="h-3.5 w-full animate-pulse rounded bg-foreground/5" />
+                    <div className="h-3.5 w-3/4 animate-pulse rounded bg-foreground/5" />
                   </div>
                 </Card>
               ))}
@@ -203,49 +203,49 @@ export function ContactClient() {
           {/* Right Column: Sticky New Support Request Card */}
           <aside className="lg:sticky lg:top-24">
             <Card variant="active" className="rounded-3xl p-6 shadow-2xl">
-              <div className="h-7 w-52 animate-pulse rounded bg-white/10" />
+              <div className="h-7 w-52 animate-pulse rounded bg-foreground/10" />
               <div className="mt-2 space-y-1.5">
-                <div className="h-3 w-full animate-pulse rounded bg-white/5" />
-                <div className="h-3 w-3/4 animate-pulse rounded bg-white/5" />
+                <div className="h-3 w-full animate-pulse rounded bg-foreground/5" />
+                <div className="h-3 w-3/4 animate-pulse rounded bg-foreground/5" />
               </div>
 
               {/* Sending As account box */}
-              <div className="mt-4 rounded-2xl border border-white/10 bg-background-alt/80 p-3.5">
+              <div className="mt-4 rounded-2xl border border-foreground/10 bg-background-alt/80 p-3.5">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="h-2.5 w-20 animate-pulse rounded bg-white/10" />
-                  <div className="h-5 w-16 animate-pulse rounded-full bg-white/10" />
+                  <div className="h-2.5 w-20 animate-pulse rounded bg-foreground/10" />
+                  <div className="h-5 w-16 animate-pulse rounded-full bg-foreground/10" />
                 </div>
                 <div className="mt-3 space-y-2.5">
                   <div className="flex items-center gap-2">
                     <div className="h-3.5 w-3.5 animate-pulse rounded bg-primary/25" />
-                    <div className="h-3.5 w-32 animate-pulse rounded bg-white/10" />
+                    <div className="h-3.5 w-32 animate-pulse rounded bg-foreground/10" />
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="h-3.5 w-3.5 animate-pulse rounded bg-primary/25" />
-                    <div className="h-3.5 w-48 animate-pulse rounded bg-white/10" />
+                    <div className="h-3.5 w-48 animate-pulse rounded bg-foreground/10" />
                   </div>
                 </div>
               </div>
 
               {/* Popular Issue select */}
               <div className="mt-5 space-y-2">
-                <div className="h-3 w-28 animate-pulse rounded bg-white/10" />
-                <div className="h-11 w-full animate-pulse rounded-xl border border-white/10 bg-background-alt" />
+                <div className="h-3 w-28 animate-pulse rounded bg-foreground/10" />
+                <div className="h-11 w-full animate-pulse rounded-xl border border-foreground/10 bg-background-alt" />
               </div>
 
               {/* Message textarea */}
               <div className="mt-4 space-y-2">
                 <div className="flex items-center justify-between">
-                  <div className="h-3 w-20 animate-pulse rounded bg-white/10" />
-                  <div className="h-3 w-14 animate-pulse rounded bg-white/5" />
+                  <div className="h-3 w-20 animate-pulse rounded bg-foreground/10" />
+                  <div className="h-3 w-14 animate-pulse rounded bg-foreground/5" />
                 </div>
-                <div className="h-32 w-full animate-pulse rounded-xl border border-white/10 bg-background-alt" />
-                <div className="h-3 w-28 animate-pulse rounded bg-white/5" />
+                <div className="h-32 w-full animate-pulse rounded-xl border border-foreground/10 bg-background-alt" />
+                <div className="h-3 w-28 animate-pulse rounded bg-foreground/5" />
               </div>
 
               {/* Submit button & direct email */}
               <div className="mt-4 h-12 w-full animate-pulse rounded-xl bg-primary/25" />
-              <div className="mx-auto mt-3.5 h-3 w-48 animate-pulse rounded bg-white/5" />
+              <div className="mx-auto mt-3.5 h-3 w-48 animate-pulse rounded bg-foreground/5" />
             </Card>
           </aside>
         </div>
@@ -490,23 +490,23 @@ export function ContactClient() {
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-2">
                       <div className="flex items-center gap-2">
-                        <div className="h-4 w-44 animate-pulse rounded bg-white/10" />
-                        <div className="h-3.5 w-16 animate-pulse rounded bg-white/5" />
+                        <div className="h-4 w-44 animate-pulse rounded bg-foreground/10" />
+                        <div className="h-3.5 w-16 animate-pulse rounded bg-foreground/5" />
                       </div>
-                      <div className="h-3 w-32 animate-pulse rounded bg-white/5" />
+                      <div className="h-3 w-32 animate-pulse rounded bg-foreground/5" />
                     </div>
-                    <div className="h-5 w-16 animate-pulse rounded-full bg-white/10" />
+                    <div className="h-5 w-16 animate-pulse rounded-full bg-foreground/10" />
                   </div>
                   <div className="mt-3.5 space-y-2">
-                    <div className="h-3.5 w-full animate-pulse rounded bg-white/5" />
-                    <div className="h-3.5 w-4/5 animate-pulse rounded bg-white/5" />
+                    <div className="h-3.5 w-full animate-pulse rounded bg-foreground/5" />
+                    <div className="h-3.5 w-4/5 animate-pulse rounded bg-foreground/5" />
                   </div>
                 </Card>
               ))}
             </div>
           ) : tickets.length === 0 ? (
             <Card className="rounded-3xl p-8 text-center">
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-white/10 bg-surface text-muted">
+              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border border-foreground/10 bg-surface text-muted">
                 <Inbox className="h-6 w-6" aria-hidden="true" />
               </span>
               <h3 className="mt-4 text-sm font-semibold text-foreground">
@@ -557,7 +557,7 @@ export function ContactClient() {
                           prev === ticket.id ? null : ticket.id
                         )
                       }
-                      className="w-full p-5 text-left transition-colors hover:bg-white/[0.02] hover:cursor-pointer"
+                      className="w-full p-5 text-left transition-colors hover:bg-foreground/[0.02] hover:cursor-pointer"
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
@@ -607,7 +607,7 @@ export function ContactClient() {
                     {isExpanded ? (
                       <div
                         id={panelId}
-                        className="border-t border-white/10 px-5 pt-4 pb-5"
+                        className="border-t border-foreground/10 px-5 pt-4 pb-5"
                       >
                         {/* Chronological Conversation Thread */}
                         <div className="space-y-2.5">
@@ -619,7 +619,7 @@ export function ContactClient() {
                                 className={`rounded-xl border p-3.5 ${
                                   isAdmin
                                     ? "border-primary-soft/25 bg-primary/5"
-                                    : "border-white/10 bg-background-alt/80"
+                                    : "border-foreground/10 bg-background-alt/80"
                                 }`}
                               >
                                 <div className="flex flex-wrap items-center justify-between gap-2">
@@ -659,7 +659,7 @@ export function ContactClient() {
                             e.preventDefault();
                             void handleSendFollowUp(ticket.id);
                           }}
-                          className="mt-4 border-t border-white/10 pt-3.5"
+                          className="mt-4 border-t border-foreground/10 pt-3.5"
                         >
                           <label
                             htmlFor={`user-reply-${ticket.id}`}
@@ -690,7 +690,7 @@ export function ContactClient() {
                                   ? "Add a reply (will reopen this ticket)..."
                                   : "Write a follow-up reply..."
                               }
-                              className="block w-full flex-1 resize-y rounded-xl border border-white/15 bg-background-alt px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-subtle transition-colors focus:border-primary sm:text-sm"
+                              className="block w-full flex-1 resize-y rounded-xl border border-foreground/15 bg-background-alt px-3 py-2 text-xs leading-relaxed text-foreground placeholder:text-subtle transition-colors focus:border-primary sm:text-sm"
                             />
                             <Button
                               type="submit"
@@ -741,7 +741,7 @@ export function ContactClient() {
             </p>
 
             {/* Account identity banner */}
-            <div className="mt-4 rounded-2xl border border-white/10 bg-background-alt/80 p-3.5">
+            <div className="mt-4 rounded-2xl border border-foreground/10 bg-background-alt/80 p-3.5">
               <div className="flex items-center justify-between gap-2">
                 <p className="font-mono text-[10px] font-semibold tracking-[0.16em] text-muted uppercase">
                   Sending As
@@ -855,7 +855,7 @@ export function ContactClient() {
                       }
                     }}
                     className={`w-full rounded-xl border bg-background-alt px-3 py-2.5 text-sm text-foreground transition-colors focus:border-primary ${
-                      issueError ? "border-secondary" : "border-white/15"
+                      issueError ? "border-secondary" : "border-foreground/15"
                     }`}
                   >
                     <option value="" disabled>
@@ -925,7 +925,7 @@ export function ContactClient() {
                       }
                     }}
                     className={`w-full resize-y rounded-xl border bg-background-alt px-3 py-2.5 text-sm leading-relaxed text-foreground placeholder:text-subtle transition-colors focus:border-primary ${
-                      messageError ? "border-secondary" : "border-white/15"
+                      messageError ? "border-secondary" : "border-foreground/15"
                     }`}
                   />
                   {messageError ? (

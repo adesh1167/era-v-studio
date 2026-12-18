@@ -51,9 +51,9 @@ export function AdminDialog({
         e.preventDefault();
         onClose();
       }}
-      className={`mission-dialog m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-white/15 bg-surface p-0 text-foreground shadow-2xl`}
+      className={`mission-dialog m-auto w-[calc(100%-2rem)] ${maxWidthClass} rounded-2xl border border-foreground/15 bg-surface p-0 text-foreground shadow-2xl`}
     >
-      <div className="flex items-start justify-between gap-4 border-b border-white/10 px-5 py-4">
+      <div className="flex items-start justify-between gap-4 border-b border-foreground/10 px-5 py-4">
         <div className="min-w-0">
           <h1
             id={titleId}
@@ -69,7 +69,7 @@ export function AdminDialog({
           type="button"
           onClick={onClose}
           aria-label="Close dialog"
-          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-muted-soft transition hover:bg-white/10 hover:text-foreground"
+          className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/5 text-muted-soft transition hover:bg-foreground/10 hover:text-foreground"
         >
           <X className="h-4 w-4" aria-hidden="true" />
         </button>

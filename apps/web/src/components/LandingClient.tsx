@@ -60,7 +60,7 @@ const PREVIEW_MODES: Array<{
     tag: "YOUR PHOTO",
     caption: "Upload a clear selfie facing the camera.",
     asset: HERO_ASSETS.beforeSelfie,
-    accentClass: "text-muted-soft border-white/15 bg-white/5",
+    accentClass: "text-muted-soft border-foreground/15 bg-surface/85",
   },
   {
     id: "era_v",
@@ -68,7 +68,7 @@ const PREVIEW_MODES: Array<{
     tag: "CHAPTER V",
     caption: "You, standing with the West Coast crew at golden hour.",
     asset: HERO_ASSETS.afterEraV,
-    accentClass: "text-primary-light border-primary-soft/40 bg-primary/15",
+    accentClass: "text-primary-light border-primary-soft/40 bg-surface/85",
   },
   {
     id: "era_vi",
@@ -77,7 +77,7 @@ const PREVIEW_MODES: Array<{
     caption: "A 10 or 30 second clip that drifts into a coastal sunset.",
     asset: HERO_ASSETS.afterEraVI,
     accentClass:
-      "text-secondary-light border-secondary-soft/40 bg-secondary/15",
+      "text-secondary-light border-secondary-soft/40 bg-surface/85",
   },
 ];
 
@@ -153,7 +153,7 @@ export function LandingClient({
   return (
     <div className="relative overflow-hidden">
       {/* Cinematic Full-Bleed Hero */}
-      <section className="relative isolate border-b border-white/10">
+      <section className="relative isolate border-b border-foreground/10">
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 -z-30 overflow-hidden"
@@ -184,7 +184,7 @@ export function LandingClient({
         <span aria-hidden="true" className="hero-corner right-4 bottom-14 border-r-2 border-b-2" />
 
         <div className="absolute top-5 right-10 z-10 flex items-center gap-3">
-          <span className="hidden items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.2em] text-white/80 uppercase sm:inline-flex">
+          <span className="hidden items-center gap-2 font-mono text-[11px] font-semibold tracking-[0.2em] text-foreground/80 uppercase sm:inline-flex">
             <span className="hud-live-dot h-2 w-2 rounded-full bg-secondary" />
             REC · Chapter VI
           </span>
@@ -193,7 +193,7 @@ export function LandingClient({
             onClick={() => setHeroMuted((m) => !m)}
             aria-label={heroMuted ? "Unmute background video" : "Mute background video"}
             aria-pressed={!heroMuted}
-            className="rounded-full border border-white/25 bg-black/40 p-2 text-white backdrop-blur-md transition hover:border-primary-soft hover:text-primary-light"
+            className="rounded-full border border-foreground/15 bg-surface/75 p-2 text-foreground backdrop-blur-md transition hover:border-primary-soft hover:text-primary-light"
           >
             {heroMuted ? (
               <VolumeX className="h-4 w-4" aria-hidden="true" />
@@ -223,14 +223,14 @@ export function LandingClient({
               </div> */}
 
               <p className="font-mono text-xs font-semibold tracking-[0.35em] text-primary-light uppercase">
-                Era V Studio presents · Chapter V → VI
+                Era V Studio presents
               </p>
               <h1 className="hero-title-glow font-display text-6xl leading-[0.9] tracking-wide text-foreground uppercase sm:text-7xl lg:text-8xl">
                 ONE LAST SELFIE{" "}
                 <span className="text-brand-gradient">BEFORE THE NEXT ERA</span>
               </h1>
 
-              <p className="max-w-xl text-base leading-relaxed text-muted-soft sm:text-lg">
+              <p className="max-w-xl text-base leading-relaxed font-medium text-foreground/90 sm:text-lg">
                 Say goodbye to 13 years of the West Coast story. Upload one selfie
                 to join the crew, or make a 1080p clip that takes you from{" "}
                 <span className="font-semibold text-foreground">
@@ -256,29 +256,35 @@ export function LandingClient({
               </div>
 
               {/* HUD Telemetry Strip */}
-              <div className="grid max-w-xl grid-cols-3 gap-3 border-t border-white/10 pt-5">
+              <div className="grid max-w-xl grid-cols-3 gap-3 border-t border-foreground/15 pt-5">
                 <div>
-                  <p className="font-mono text-xs font-bold text-primary-light">
+                  <p className="font-mono text-xs font-bold text-primary-pale">
                     FROM 2 CREDITS
                   </p>
-                  <p className="text-xs text-muted">3 HD photos</p>
+                  <p className="text-xs font-medium text-foreground/85">
+                    3 HD photos
+                  </p>
                 </div>
                 <div>
-                  <p className="font-mono text-xs font-bold text-secondary-light">
+                  <p className="font-mono text-xs font-bold text-secondary-pale">
                     00:10 / 00:30
                   </p>
-                  <p className="text-xs text-muted">1080p video clips</p>
+                  <p className="text-xs font-medium text-foreground/85">
+                    1080p video clips
+                  </p>
                 </div>
                 <div className="flex items-start gap-1.5">
                   <ShieldCheck
-                    className="mt-0.5 h-4 w-4 shrink-0 text-success"
+                    className="mt-0.5 h-4 w-4 shrink-0 text-success-pale"
                     aria-hidden="true"
                   />
                   <div>
                     <p className="font-mono text-xs font-bold text-foreground">
                       INSTANT REFUND
                     </p>
-                    <p className="text-xs text-muted">If a creation fails</p>
+                    <p className="text-xs font-medium text-foreground/85">
+                      If a creation fails
+                    </p>
                   </div>
                 </div>
               </div>
@@ -305,7 +311,7 @@ export function LandingClient({
                 <div
                   role="tablist"
                   aria-label="Preview transformation stage"
-                  className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl border border-white/10 bg-background p-1"
+                  className="mb-3 grid grid-cols-3 gap-1.5 rounded-xl border border-foreground/10 bg-background p-1"
                 >
                   {PREVIEW_MODES.map((mode) => {
                     const selected = mode.id === previewMode;
@@ -361,7 +367,7 @@ export function LandingClient({
                       accentTo={activePreview.asset.accentTo}
                       slotTag={activePreview.asset.slotTag}
                       hoverPlayVideo
-                      className="aspect-[4/5] w-full rounded-xl border border-white/10"
+                      className="aspect-[4/5] w-full rounded-xl border border-foreground/10"
                       overlay={
                         <div className="absolute inset-x-0 bottom-0 z-10 flex items-center justify-between gap-2 p-3.5">
                           <span
@@ -499,7 +505,7 @@ export function LandingClient({
       </section>
 
       {/* 6 Era V Farewell Templates */}
-      <section className="border-y border-white/10 bg-background-alt py-16">
+      <section className="border-y border-foreground/10 bg-background-alt py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionHeading
             eyebrow="The scenes"
@@ -582,7 +588,7 @@ export function LandingClient({
                       </div>
                     </div>
 
-                    <div className="border-t border-white/10 px-5 py-3.5">
+                    <div className="border-t border-foreground/10 px-5 py-3.5">
                       <Link
                         href={`/studio?template=${tpl.id}`}
                         className="inline-flex w-full items-center justify-between text-xs font-semibold tracking-wide text-muted-soft uppercase transition group-hover:text-primary-light"
@@ -672,7 +678,7 @@ export function LandingClient({
                   </div>
                 </div>
 
-                <div className="border-t border-white/10 p-4">
+                <div className="border-t border-foreground/10 p-4">
                   {isLive ? (
                     <ButtonLink
                       href="/studio"
@@ -714,7 +720,7 @@ export function LandingClient({
       </section>
 
       {/* How It Works (3-Step Mission Briefing) */}
-      <section className="border-y border-white/10 bg-background-alt py-16">
+      <section className="border-y border-foreground/10 bg-background-alt py-16">
         <div className="mx-auto max-w-6xl px-4 sm:px-6">
           <SectionHeading
             eyebrow="How it works"

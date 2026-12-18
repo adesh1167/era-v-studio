@@ -7,7 +7,7 @@ export function SiteFooter() {
     process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@eravstudio.com";
 
   return (
-    <footer className="border-t border-white/10 bg-background-deep text-muted">
+    <footer className="border-t border-foreground/10 bg-background-deep text-muted">
       <div className="mx-auto flex max-w-6xl flex-col gap-6 px-4 py-10 sm:px-6 md:flex-row md:items-center md:justify-between">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5">

@@ -164,7 +164,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:py-8">
-      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+      <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-foreground/10 pb-5">
         <div className="flex items-center gap-3">
           <div>
             <div className="flex flex-wrap items-center gap-2">
@@ -193,10 +193,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[220px_minmax(0,1fr)] lg:items-start">
-        <aside className="sticky top-[61px] z-30 -mx-4 min-w-0 border-b border-white/10 bg-background/90 px-4 py-2.5 backdrop-blur-md sm:-mx-6 sm:px-6 lg:top-[5.25rem] lg:z-auto lg:mx-0 lg:max-h-[calc(100dvh-6.25rem)] lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
+        <aside className="sticky top-[61px] z-30 -mx-4 w-[calc(100%+2rem)] min-w-0 border-b border-foreground/10 bg-background/90 py-2.5 backdrop-blur-md sm:-mx-6 sm:w-[calc(100%+3rem)] lg:top-[5.25rem] lg:z-auto lg:mx-0 lg:max-h-[calc(100dvh-6.25rem)] lg:w-auto lg:self-start lg:overflow-y-auto lg:overscroll-contain lg:border-b-0 lg:bg-transparent lg:p-0 lg:backdrop-blur-none">
           <nav
             aria-label="Admin navigation"
-            className="flex gap-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:flex-col lg:overflow-visible"
+            className="flex gap-1.5 overflow-x-auto px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:flex-col lg:overflow-visible lg:px-0"
           >
             {navItems.map((item) => {
               const Icon = item.icon;
@@ -212,7 +212,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   className={`flex shrink-0 items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-xs font-semibold tracking-wider uppercase transition ${
                     active
                       ? "border-primary-soft/45 bg-primary/15 text-primary-light"
-                      : "border-white/10 bg-surface/60 text-muted-soft hover:border-white/20 hover:bg-surface hover:text-foreground"
+                      : "border-foreground/10 bg-surface/60 text-muted-soft hover:border-foreground/20 hover:bg-surface hover:text-foreground"
                   }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />

@@ -141,10 +141,10 @@ export function AssetSlot({
         </Badge>
       ) : null}
 
-      {/* Dark edge vignette for HUD legibility */}
+      {/* Adaptive edge vignette for HUD legibility */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 bg-gradient-to-t from-background/85 via-transparent to-background/20"
+        className="asset-slot-vignette pointer-events-none absolute inset-0"
       />
 
       {overlay}

@@ -24,12 +24,12 @@ const VARIANT_CLASSES: Record<BadgeVariant, string> = {
   "secondary-outline":
     "border border-secondary-soft/40 bg-secondary/15 text-secondary-light",
   success: "border border-success-soft/35 bg-success/10 text-success-light",
-  neutral: "border border-white/15 bg-white/5 text-muted-soft",
+  neutral: "border border-foreground/15 bg-foreground/5 text-muted-soft",
   overlay:
-    "border border-white/15 bg-black/75 text-primary-light backdrop-blur-md",
+    "border border-foreground/15 bg-surface/85 text-primary-light shadow-sm backdrop-blur-md",
   "overlay-muted":
-    "border border-white/15 bg-black/70 text-muted-soft backdrop-blur-md",
-  surface: "border border-white/10 bg-surface text-muted",
+    "border border-foreground/15 bg-surface/80 text-muted-soft shadow-sm backdrop-blur-md",
+  surface: "border border-foreground/10 bg-surface text-muted",
 };
 
 const SIZE_CLASSES: Record<BadgeSize, string> = {

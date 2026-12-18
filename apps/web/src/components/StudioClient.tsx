@@ -780,7 +780,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
   return (
     <div className="mx-auto max-w-6xl px-4 py-10 sm:px-6 sm:py-12">
       {/* Studio HUD Header */}
-      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-white/10 pb-6 sm:flex-row sm:items-end">
+      <div className="mb-8 flex flex-col justify-between gap-4 border-b border-foreground/10 pb-6 sm:flex-row sm:items-end">
         <div>
           <div className="flex items-center gap-2">
             <p className="font-mono text-xs font-semibold tracking-[0.18em] text-primary uppercase">
@@ -864,7 +864,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
 
             {activeJob.status !== "failed" ? (
               <>
-                <div className="relative mt-4 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+                <div className="relative mt-4 h-2.5 w-full overflow-hidden rounded-full bg-foreground/10">
                   <motion.div
                     initial={{ width: 0 }}
                     animate={{ width: `${activeJob.progress}%` }}
@@ -905,7 +905,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                             ? "border-success-soft/35 bg-success/10 text-success-pale"
                             : isCurrent
                               ? "border-primary-soft/45 bg-primary/15 text-primary-pale"
-                              : "border-white/10 bg-white/[0.02] text-subtle"
+                              : "border-foreground/10 bg-foreground/[0.02] text-subtle"
                         }`}
                       >
                         {isDone ? (
@@ -951,7 +951,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
 
             {/* Completed Preview */}
             {activeJob.status === "completed" && activeJob.dryRun ? (
-              <div className="mt-6 space-y-4 border-t border-white/10 pt-5">
+              <div className="mt-6 space-y-4 border-t border-foreground/10 pt-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
@@ -989,7 +989,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                       return (
                         <div
                           key={copyKey}
-                          className="space-y-2 rounded-xl border border-white/10 bg-black/50 p-3.5"
+                          className="space-y-2 rounded-xl border border-foreground/10 bg-background/80 p-3.5"
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-mono text-[11px] font-semibold text-primary-light uppercase">
@@ -1035,7 +1035,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                 ) : null}
 
                 {activeJob.dryRunResult?.klingPrompt ? (
-                  <div className="space-y-2 rounded-xl border border-white/10 bg-black/50 p-3.5">
+                  <div className="space-y-2 rounded-xl border border-foreground/10 bg-background/80 p-3.5">
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-mono text-[11px] font-semibold text-secondary-light uppercase">
                         Video Motion Prompt (Kling)
@@ -1078,7 +1078,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
               </div>
             ) : activeJob.status === "completed" &&
             activeJob.outputUrls.length > 0 ? (
-              <div className="mt-6 border-t border-white/10 pt-5">
+              <div className="mt-6 border-t border-foreground/10 pt-5">
                 {activeJob.outputType === "selfie_pack" ? (
                   <div
                     className={`grid grid-cols-2 gap-3 ${
@@ -1093,7 +1093,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                         href={url}
                         target="_blank"
                         rel="noreferrer"
-                        className="group relative overflow-hidden rounded-xl border border-white/15 bg-black/50"
+                        className="group relative overflow-hidden rounded-xl border border-foreground/15 bg-black/50"
                       >
                         <img
                           src={url}
@@ -1105,7 +1105,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                   </div>
                 ) : (
                   <div className="grid items-center gap-6 md:grid-cols-12">
-                    <div className="overflow-hidden rounded-xl border border-white/15 bg-black md:col-span-5">
+                    <div className="overflow-hidden rounded-xl border border-foreground/15 bg-black md:col-span-5">
                       <video
                         controls
                         playsInline
@@ -1261,7 +1261,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                 <span>STARTING</span>
               </span>
             </div>
-            <div className="relative mt-4 h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div className="relative mt-4 h-2.5 w-full overflow-hidden rounded-full bg-foreground/10">
               <div className="bg-brand-gradient-rich h-full w-1/3 animate-pulse rounded-full" />
               <progress
                 aria-label="Starting your creation"
@@ -1298,7 +1298,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                   className={`flex w-full items-center justify-between gap-2 rounded-xl border px-3.5 py-3 text-left transition ${
                     isActive
                       ? "hud-active-border hud-glow-card text-foreground"
-                      : "border-white/10 bg-surface/80 text-muted hover:border-white/25 hover:text-muted-soft"
+                      : "border-foreground/10 bg-surface/80 text-muted hover:border-foreground/25 hover:text-muted-soft"
                   }`}
                 >
                   <div className="min-w-0">
@@ -1325,7 +1325,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
       {/* Main Mission Console + Loadout Sidebar */}
       <div className="grid items-start gap-8 lg:grid-cols-12">
         {/* Left 8 Columns: Animated Step Content */}
-        <div className="lg:col-span-8">
+        <div className="min-w-0 lg:col-span-8">
           <AnimatePresence mode="wait">
             {activeStep === 1 ? (
               <motion.section
@@ -1406,7 +1406,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                             </div>
                           </div>
 
-                          <div className="border-t border-white/10 p-3.5">
+                          <div className="border-t border-foreground/10 p-3.5">
                             {isLive ? (
                               <Button
                                 variant="primary"
@@ -1500,7 +1500,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                                 className={`group relative flex cursor-pointer flex-col justify-between overflow-hidden rounded-2xl border transition ${
                                   selected
                                     ? "hud-active-border hud-glow-card"
-                                    : "border-white/10 bg-background/70 hover:border-white/25"
+                                    : "border-foreground/10 bg-background/70 hover:border-foreground/25"
                                 }`}
                               >
                                 <input
@@ -1574,7 +1574,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                     );
                   })()}
 
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 gap-2">
+                  <div className="mt-6 flex items-center justify-between border-t border-foreground/10 pt-4 gap-2">
                     <Button
                       variant="secondary"
                       size="xs"
@@ -1631,7 +1631,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                   </div>
 
                   {placementConfig.support === "both" ? (
-                    <div className="mb-4 rounded-xl border border-white/10 bg-background/70 p-4">
+                    <div className="mb-4 rounded-xl border border-foreground/10 bg-background/70 p-4">
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
                           <UserPlus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1691,7 +1691,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                               className={`rounded-xl border p-3 text-left transition ${
                                 active
                                   ? "border-primary-soft bg-primary/15 text-foreground shadow-sm"
-                                  : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
+                                  : "border-foreground/10 bg-surface/80 text-muted-soft hover:border-foreground/25 hover:text-foreground"
                               }`}
                             >
                               <div className="font-mono text-xs font-bold tracking-wider text-primary-pale uppercase">
@@ -1727,7 +1727,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                   ) : null}
 
                   {effectivePlacementAction === "replace" && hasDetectedFaces ? (
-                    <div className="mb-5 space-y-4 rounded-xl border border-white/10 bg-background/70 p-4">
+                    <div className="mb-5 space-y-4 rounded-xl border border-foreground/10 bg-background/70 p-4">
                       {isDuoCapable ? (
                         <div>
                           <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -1778,7 +1778,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                                   className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
                                     active
                                       ? "border-primary-soft bg-primary/20 text-primary-pale shadow-sm"
-                                      : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
+                                      : "border-foreground/10 bg-surface/80 text-muted-soft hover:border-foreground/25 hover:text-foreground"
                                   }`}
                                 >
                                   {option.label}
@@ -1809,7 +1809,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                       />
                     </div>
                   ) : isDuoCapable ? (
-                    <div className="mb-5 rounded-xl border border-white/10 bg-background/70 p-4">
+                    <div className="mb-5 rounded-xl border border-foreground/10 bg-background/70 p-4">
                       <div className="mb-2.5 flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold tracking-wider text-primary-light uppercase">
                           <Users className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1843,7 +1843,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                               className={`rounded-lg border px-3 py-1.5 font-mono text-xs font-semibold transition ${
                                 active
                                   ? "border-primary-soft bg-primary/20 text-primary-pale shadow-sm"
-                                  : "border-white/10 bg-surface/80 text-muted-soft hover:border-white/25 hover:text-foreground"
+                                  : "border-foreground/10 bg-surface/80 text-muted-soft hover:border-foreground/25 hover:text-foreground"
                               }`}
                             >
                               {option.value === "duo_both" &&
@@ -1869,10 +1869,10 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                       }}
                       onDragLeave={() => setIsDragging(false)}
                       onDrop={handleDrop}
-                      className={`relative rounded-2xl border-2 border-dashed p-6 text-center transition ${
+                      className={`relative min-w-0 overflow-hidden rounded-2xl border-2 border-dashed p-6 text-center transition ${
                         isDragging
                           ? "border-primary-soft bg-primary/10"
-                          : "border-white/15 bg-background/80 hover:border-primary-soft/50"
+                          : "border-foreground/15 bg-background/80 hover:border-primary-soft/50"
                       }`}
                     >
                       {/* HUD Viewfinder Corner Brackets */}
@@ -2041,10 +2041,10 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                         }}
                         onDragLeave={() => setIsDragging2(false)}
                         onDrop={handleDrop2}
-                        className={`relative rounded-2xl border-2 border-dashed p-6 text-center transition ${
+                        className={`relative min-w-0 overflow-hidden rounded-2xl border-2 border-dashed p-6 text-center transition ${
                           isDragging2
                             ? "border-secondary-soft bg-secondary/10"
-                            : "border-white/15 bg-background/80 hover:border-secondary-soft/50"
+                            : "border-foreground/15 bg-background/80 hover:border-secondary-soft/50"
                         }`}
                       >
                         <span
@@ -2217,7 +2217,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                   ) : null}
 
                   {/* Face-Framing Tips */}
-                  <div className="mt-5 rounded-xl border border-white/10 bg-background/70 p-4">
+                  <div className="mt-5 rounded-xl border border-foreground/10 bg-background/70 p-4">
                     <p className="mb-2.5 font-mono text-xs font-semibold tracking-wider text-primary-light uppercase">
                       Photo tips
                     </p>
@@ -2234,7 +2234,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                     </ul>
                   </div>
 
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4 gap-2">
+                  <div className="mt-6 flex items-center justify-between border-t border-foreground/10 pt-4 gap-2">
                     <Button
                       variant="secondary"
                       size="xs"
@@ -2325,10 +2325,10 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                           aria-disabled={lockedForScene || undefined}
                           className={`relative flex items-start justify-between gap-4 rounded-xl border p-4 transition has-[:focus-visible]:outline has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-primary ${
                             lockedForScene
-                              ? "cursor-not-allowed border-white/10 bg-background/40 opacity-55"
+                              ? "cursor-not-allowed border-foreground/10 bg-background/40 opacity-55"
                               : selected
                                 ? "cursor-pointer hud-active-border hud-glow-card"
-                                : "cursor-pointer border-white/10 bg-background/70 hover:border-white/25"
+                                : "cursor-pointer border-foreground/10 bg-background/70 hover:border-foreground/25"
                           }`}
                         >
                           <input
@@ -2348,10 +2348,10 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                             <span
                               className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border ${
                                 lockedForScene
-                                  ? "border-white/10 bg-white/5 text-subtle"
+                                  ? "border-foreground/10 bg-foreground/5 text-subtle"
                                   : selected
                                     ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                                    : "border-white/10 bg-white/5 text-muted"
+                                    : "border-foreground/10 bg-foreground/5 text-muted"
                               }`}
                             >
                               {lockedForScene ? (
@@ -2379,7 +2379,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                                   </Badge>
                                 ) : option.recommended ? (
                                   <Badge variant="gradient" size="xs">
-                                    Recommended
+                                    Popular
                                   </Badge>
                                 ) : null}
                               </div>
@@ -2411,7 +2411,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                     })}
                   </div>
 
-                  <div className="mt-6 flex items-center justify-between border-t border-white/10 pt-4">
+                  <div className="mt-6 flex items-center justify-between border-t border-foreground/10 pt-4">
                     <Button
                       variant="secondary"
                       size="xs"
@@ -2437,7 +2437,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
           variant="panel"
           className="space-y-5 sm:p-6 lg:sticky lg:top-24 lg:col-span-4"
         >
-          <div className="flex items-center justify-between border-b border-white/10 pb-3">
+          <div className="flex items-center justify-between border-b border-foreground/10 pb-3">
             <span className="font-mono text-xs font-bold tracking-widest text-primary uppercase">
               Your order
             </span>
@@ -2454,7 +2454,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
               accentFrom={selectedTemplate.gradientFrom}
               accentTo={selectedTemplate.gradientTo}
               priority
-              className="h-16 w-16 shrink-0 rounded-xl border border-white/15"
+              className="h-16 w-16 shrink-0 rounded-xl border border-foreground/15"
             />
             <div className="min-w-0">
               <p className="font-mono text-[10px] text-secondary-soft uppercase">
@@ -2474,7 +2474,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
           </div>
 
           {/* Selfie Status */}
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center justify-between rounded-xl border border-foreground/10 bg-background/70 px-3.5 py-2.5 text-xs">
             <span className="text-muted">
               {isCouplesMode ? "Your selfies" : "Your selfie"}
             </span>
@@ -2497,7 +2497,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
           </div>
 
           {placementConfig.support !== "replace" ? (
-            <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between rounded-xl border border-foreground/10 bg-background/70 px-3.5 py-2.5 text-xs">
               <span className="text-muted">Scene mode</span>
               <button
                 type="button"
@@ -2513,7 +2513,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
 
           {isDuoCapable ||
           (effectivePlacementAction === "replace" && hasDetectedFaces) ? (
-            <div className="flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2 rounded-xl border border-foreground/10 bg-background/70 px-3.5 py-2.5 text-xs">
               <span className="shrink-0 text-muted">
                 {effectivePlacementAction === "replace" && hasDetectedFaces
                   ? "Faces to replace"
@@ -2533,7 +2533,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
           ) : null}
 
           {/* Format Summary */}
-          <div className="flex items-center justify-between rounded-xl border border-white/10 bg-background/70 px-3.5 py-2.5 text-xs">
+          <div className="flex items-center justify-between rounded-xl border border-foreground/10 bg-background/70 px-3.5 py-2.5 text-xs">
             <span className="text-muted">Format</span>
             <button
               type="button"
@@ -2568,7 +2568,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
           ) : null}
 
           {/* Credit Telemetry */}
-          <div className="space-y-2 border-t border-white/10 pt-4 text-xs">
+          <div className="space-y-2 border-t border-foreground/10 pt-4 text-xs">
             <div className="flex items-center justify-between text-muted">
               <span>Your balance</span>
               <span className="font-mono font-semibold text-foreground">
@@ -2611,7 +2611,7 @@ export function StudioClient({ couplesExtraCredits }: StudioClientProps = {}) {
                 </span>
               </div>
             )}
-            <div className="flex items-center justify-between border-t border-white/10 pt-2 text-sm font-bold text-foreground">
+            <div className="flex items-center justify-between border-t border-foreground/10 pt-2 text-sm font-bold text-foreground">
               <span>Remaining</span>
               <span
                 className={`font-mono ${

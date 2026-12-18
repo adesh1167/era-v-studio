@@ -82,7 +82,7 @@ export function FaceTargetPicker({
         </div>
       ) : null}
 
-      <div className="relative overflow-hidden rounded-xl border border-white/15 bg-black">
+      <div className="relative overflow-hidden rounded-xl border border-foreground/15 bg-black">
         <img
           src={imageUrl}
           alt={imageAlt}
@@ -175,7 +175,7 @@ export function FaceTargetPicker({
             faces.map((face, idx) => (
               <span
                 key={face.faceId}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 bg-surface/80 px-2.5 py-1 font-mono text-[11px] text-muted-soft"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-foreground/10 bg-surface/80 px-2.5 py-1 font-mono text-[11px] text-muted-soft"
               >
                 <span className="font-bold text-primary-light">
                   #{idx + 1}
@@ -189,7 +189,7 @@ export function FaceTargetPicker({
                 className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
                   slot1Face
                     ? "border-primary-soft/45 bg-primary/10 text-primary-pale"
-                    : "border-white/10 bg-surface/80 text-muted"
+                    : "border-foreground/10 bg-surface/80 text-muted"
                 }`}
               >
                 <span className="font-bold">Person 1</span>
@@ -202,7 +202,7 @@ export function FaceTargetPicker({
                   className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 font-mono text-[11px] ${
                     slot2Face
                       ? "border-secondary-soft/45 bg-secondary/10 text-secondary-pale"
-                      : "border-white/10 bg-surface/80 text-muted"
+                      : "border-foreground/10 bg-surface/80 text-muted"
                   }`}
                 >
                   <span className="font-bold">Person 2</span>
@@ -220,7 +220,7 @@ export function FaceTargetPicker({
           <button
             type="button"
             onClick={handleSwapCoupleOrder}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-muted-soft transition hover:border-primary-soft/40 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-light"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-foreground/15 bg-surface px-2.5 py-1 font-mono text-[11px] font-semibold text-muted-soft transition hover:border-primary-soft/40 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary-light"
           >
             <ArrowLeftRight className="h-3 w-3" aria-hidden="true" />
             <span>Swap order</span>

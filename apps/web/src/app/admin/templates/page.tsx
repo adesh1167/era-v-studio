@@ -269,7 +269,7 @@ export default function AdminTemplatesPage() {
                 className={`shrink-0 rounded-xl border px-3 py-1.5 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                   statusFilter === st
                     ? "border-primary-soft/50 bg-primary/15 text-primary-light"
-                    : "border-white/10 bg-surface text-muted-soft hover:border-white/25 hover:text-foreground"
+                    : "border-foreground/10 bg-surface text-muted-soft hover:border-foreground/25 hover:text-foreground"
                 }`}
               >
                 {st}
@@ -293,7 +293,7 @@ export default function AdminTemplatesPage() {
               }}
               placeholder="Search templates..."
               aria-label="Search templates"
-              className="h-9 w-48 rounded-xl border border-white/15 bg-surface pr-3 pl-8 text-xs text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:w-56"
+              className="h-9 w-48 rounded-xl border border-foreground/15 bg-surface pr-3 pl-8 text-xs text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:w-56"
             />
           </div>
           <select
@@ -303,7 +303,7 @@ export default function AdminTemplatesPage() {
               setWorldFilter(e.target.value);
               setPage(1);
             }}
-            className="h-9 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground"
+            className="h-9 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground"
           >
             <option value="all">All Worlds</option>
             {GAME_WORLDS.map((w) => (
@@ -339,7 +339,7 @@ export default function AdminTemplatesPage() {
                 className="flex flex-col justify-between overflow-hidden"
               >
                 <div>
-                  <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-white/10 bg-background">
+                  <div className="relative aspect-[16/10] w-full overflow-hidden border-b border-foreground/10 bg-background">
                     {asset.imageSrc ? (
                       <img
                         src={asset.imageSrc}
@@ -430,7 +430,7 @@ export default function AdminTemplatesPage() {
                   </div>
                 </div>
 
-                <div className="border-t border-white/10 p-3">
+                <div className="border-t border-foreground/10 p-3">
                   <ButtonLink
                     href={`/admin/templates/${encodeURIComponent(tpl.id)}`}
                     variant="accent-outline"
@@ -480,7 +480,7 @@ export default function AdminTemplatesPage() {
                 value={newId}
                 onChange={(e) => setNewId(e.target.value)}
                 placeholder="sunset-pier-couple"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 font-mono text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 font-mono text-sm text-foreground"
               />
             </div>
 
@@ -498,7 +498,7 @@ export default function AdminTemplatesPage() {
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Sunset Pier Duo"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               />
             </div>
           </div>
@@ -515,7 +515,7 @@ export default function AdminTemplatesPage() {
                 id="new-tpl-world"
                 value={newWorldId}
                 onChange={(e) => setNewWorldId(e.target.value as GameWorldId)}
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               >
                 {GAME_WORLDS.map((w) => (
                   <option key={w.id} value={w.id}>
@@ -538,7 +538,7 @@ export default function AdminTemplatesPage() {
                 onChange={(e) =>
                   setNewRecommendedOutput(e.target.value as OutputType)
                 }
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               >
                 <option value="selfie_pack">Selfie Pack (3 HD)</option>
                 <option value="video_5s">5s Video</option>
@@ -562,7 +562,7 @@ export default function AdminTemplatesPage() {
                 onChange={(e) =>
                   setNewCategory(e.target.value as TemplateCategory)
                 }
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               >
                 <option value="squad">squad</option>
                 <option value="transition">transition</option>
@@ -586,7 +586,7 @@ export default function AdminTemplatesPage() {
                 onChange={(e) =>
                   setNewFormatTag(e.target.value as TemplateFormatTag)
                 }
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
               >
                 <option value="Selfie & Video">Selfie &amp; Video</option>
                 <option value="Selfie Flagship">Selfie Flagship</option>
@@ -611,7 +611,7 @@ export default function AdminTemplatesPage() {
                   e.target.value as TemplatePlacementSupport
                 )
               }
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             >
               <option value="replace">
                 Replace Only (Swap existing character)
@@ -639,7 +639,7 @@ export default function AdminTemplatesPage() {
               value={newTagline}
               onChange={(e) => setNewTagline(e.target.value)}
               placeholder="Golden-hour boardwalk portrait overlooking palm-lined surf"
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
 
@@ -657,7 +657,7 @@ export default function AdminTemplatesPage() {
               value={newDescription}
               onChange={(e) => setNewDescription(e.target.value)}
               placeholder="Describe the scene shown to users in Studio."
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
 
@@ -675,7 +675,7 @@ export default function AdminTemplatesPage() {
               value={newImagePrompt}
               onChange={(e) => setNewImagePrompt(e.target.value)}
               placeholder="Stylized West Coast crime-drama tribute illustration at sunset pier..."
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
 
@@ -693,7 +693,7 @@ export default function AdminTemplatesPage() {
               value={newVideoPrompt}
               onChange={(e) => setNewVideoPrompt(e.target.value)}
               placeholder="Smooth handheld golden-hour orbit as ocean breeze moves palm leaves..."
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground"
             />
           </div>
 

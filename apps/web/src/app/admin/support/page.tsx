@@ -313,7 +313,7 @@ function SupportLookupContent() {
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-1 rounded-xl border border-white/10 bg-surface p-1">
+        <div className="inline-flex items-center gap-1 rounded-xl border border-foreground/10 bg-surface p-1">
           <button
             type="button"
             onClick={() => setView("tickets")}
@@ -372,7 +372,7 @@ function SupportLookupContent() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Paste email, UID, job ID, or payment reference..."
             aria-label="Search customers"
-            className="h-11 w-full rounded-xl border border-white/15 bg-surface pr-4 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+            className="h-11 w-full rounded-xl border border-foreground/15 bg-surface pr-4 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
           />
         </div>
         <Button type="submit" variant="primary" size="md" disabled={searching}>
@@ -428,7 +428,7 @@ function SupportLookupContent() {
                     className={`w-full rounded-xl border p-3 text-left transition ${
                       selected
                         ? "border-primary-soft/50 bg-primary/12"
-                        : "border-white/10 bg-background/60 hover:border-white/25 hover:bg-background"
+                        : "border-foreground/10 bg-background/60 hover:border-foreground/25 hover:bg-background"
                     }`}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -492,7 +492,7 @@ function SupportLookupContent() {
             </Card>
           ) : (
             <Card variant="panel" padding="lg" className="space-y-5">
-              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-white/10 pb-4">
+              <div className="flex flex-wrap items-start justify-between gap-4 border-b border-foreground/10 pb-4">
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 className="truncate text-lg font-bold text-foreground">
@@ -583,7 +583,7 @@ function SupportLookupContent() {
                     className={`rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wider uppercase transition ${
                       activeTab === tab.id
                         ? "border-primary-soft/45 bg-primary/15 text-primary-light"
-                        : "border-white/10 bg-background/60 text-muted-soft hover:text-foreground"
+                        : "border-foreground/10 bg-background/60 text-muted-soft hover:text-foreground"
                     }`}
                   >
                     {tab.label}
@@ -603,7 +603,7 @@ function SupportLookupContent() {
                       return (
                         <div
                           key={job.id}
-                          className="space-y-3 rounded-xl border border-white/10 bg-background/70 p-4"
+                          className="space-y-3 rounded-xl border border-foreground/10 bg-background/70 p-4"
                         >
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="space-y-1">
@@ -741,7 +741,7 @@ function SupportLookupContent() {
                                   <img
                                     src={job.rawImageUrl}
                                     alt="Customer raw upload 1"
-                                    className={`h-20 w-20 rounded-lg border border-white/10 object-cover transition ${
+                                    className={`h-20 w-20 rounded-lg border border-foreground/10 object-cover transition ${
                                       revealed ? "" : "blur-xl"
                                     }`}
                                   />
@@ -751,7 +751,7 @@ function SupportLookupContent() {
                                     <img
                                       src={job.rawSelfieUrl2}
                                       alt="Customer raw upload 2"
-                                      className={`h-20 w-20 rounded-lg border border-white/10 object-cover transition ${
+                                      className={`h-20 w-20 rounded-lg border border-foreground/10 object-cover transition ${
                                         revealed ? "" : "blur-xl"
                                       }`}
                                     />
@@ -773,7 +773,7 @@ function SupportLookupContent() {
                                         href={url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="block overflow-hidden rounded-lg border border-white/10 hover:border-primary-soft/50"
+                                        className="block overflow-hidden rounded-lg border border-foreground/10 hover:border-primary-soft/50"
                                       >
                                         {/* eslint-disable-next-line @next/next/no-img-element */}
                                         <img
@@ -788,7 +788,7 @@ function SupportLookupContent() {
                                         href={url}
                                         target="_blank"
                                         rel="noreferrer"
-                                        className="inline-flex h-20 items-center gap-2 rounded-lg border border-white/10 bg-surface px-3 text-xs text-primary-light hover:border-primary-soft/50"
+                                        className="inline-flex h-20 items-center gap-2 rounded-lg border border-foreground/10 bg-surface px-3 text-xs text-primary-light hover:border-primary-soft/50"
                                       >
                                         {job.thumbnailUrl ? (
                                           // eslint-disable-next-line @next/next/no-img-element
@@ -928,7 +928,7 @@ function SupportLookupContent() {
                     detail.auditLogs.map((log) => (
                       <div
                         key={log.id}
-                        className="rounded-xl border border-white/10 bg-background/70 p-3 text-xs"
+                        className="rounded-xl border border-foreground/10 bg-background/70 p-3 text-xs"
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div className="flex items-center gap-2">
@@ -984,7 +984,7 @@ function SupportLookupContent() {
                 autoFocus
                 value={creditDelta}
                 onChange={(e) => setCreditDelta(e.target.value)}
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 font-mono text-sm text-foreground focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 font-mono text-sm text-foreground focus:border-primary-soft focus:outline-none"
               />
             </div>
             <div className="space-y-1.5">
@@ -1000,7 +1000,7 @@ function SupportLookupContent() {
                 onChange={(e) =>
                   setCreditReason(e.target.value as AdminCreditReason)
                 }
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary-soft focus:outline-none"
               >
                 {CREDIT_REASONS.map((r) => (
                   <option key={r.value} value={r.value}>
@@ -1024,7 +1024,7 @@ function SupportLookupContent() {
               value={creditNote}
               onChange={(e) => setCreditNote(e.target.value)}
               placeholder="e.g., Customer ticket #412 - Kling clip stalled"
-              className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+              className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
             />
           </div>
 
@@ -1079,7 +1079,7 @@ function SupportLookupContent() {
                 value={jobActionReason}
                 onChange={(e) => setJobActionReason(e.target.value)}
                 placeholder="e.g., Customer reported face mismatch"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">

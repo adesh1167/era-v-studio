@@ -236,7 +236,7 @@ export function SupportTicketsPanel({
   const hasFilters = Boolean(searchQuery.trim() || fromDate || toDate);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <div className="no-scrollbar flex flex-nowrap items-center justify-between gap-2 overflow-x-auto">
         <div className="flex flex-nowrap items-center gap-2">
           {(
@@ -261,7 +261,7 @@ export function SupportTicketsPanel({
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                 filter === tab.id
                   ? "border-primary-soft/40 bg-primary/15 text-primary-light"
-                  : "border-white/10 bg-surface text-muted-soft hover:bg-white/5 hover:text-foreground"
+                  : "border-foreground/10 bg-surface text-muted-soft hover:bg-foreground/5 hover:text-foreground"
               }`}
             >
               <span>{tab.label}</span>
@@ -287,7 +287,7 @@ export function SupportTicketsPanel({
         </Button>
       </div>
 
-      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
+      <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto p-1">
         <div className="relative min-w-[220px] flex-1">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-muted"
@@ -302,7 +302,7 @@ export function SupportTicketsPanel({
             }}
             placeholder="Search ticket ID, customer email, name, issue, or message..."
             aria-label="Search support tickets"
-            className="h-10 w-full rounded-xl border border-white/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+            className="h-10 w-full rounded-xl border border-foreground/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
           />
         </div>
         <input
@@ -314,7 +314,7 @@ export function SupportTicketsPanel({
           }}
           aria-label="From date"
           title="From date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         <input
           type="date"
@@ -325,7 +325,7 @@ export function SupportTicketsPanel({
           }}
           aria-label="To date"
           title="To date"
-          className="h-10 w-36 shrink-0 rounded-xl border border-white/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
+          className="h-10 w-36 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3 text-xs text-foreground focus:border-primary-soft focus:outline-none"
         />
         {hasFilters ? (
           <Button
@@ -365,7 +365,7 @@ export function SupportTicketsPanel({
         </div>
       ) : paginated.items.length === 0 ? (
         <Card className="rounded-2xl p-8 text-center">
-          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-white/10 bg-surface text-muted">
+          <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-foreground/10 bg-surface text-muted">
             <Inbox className="h-5 w-5" aria-hidden="true" />
           </span>
           <p className="mt-3 text-sm font-semibold text-foreground">
@@ -466,7 +466,7 @@ export function SupportTicketsPanel({
                         className={`rounded-xl border p-3.5 ${
                           isAdmin
                             ? "border-primary-soft/25 bg-primary/5"
-                            : "border-white/10 bg-background-alt"
+                            : "border-foreground/10 bg-background-alt"
                         }`}
                       >
                         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -508,7 +508,7 @@ export function SupportTicketsPanel({
                           [ticket.id]: e.target.value as SupportTicketStatus,
                         }))
                       }
-                      className="block h-10 w-full rounded-lg border border-white/15 bg-background-alt px-2.5 text-xs text-foreground focus:border-primary"
+                      className="block h-10 w-full rounded-lg border border-foreground/15 bg-background-alt px-2.5 text-xs text-foreground focus:border-primary"
                     >
                       <option value="open">Open</option>
                       <option value="in_progress">In Progress</option>
@@ -535,7 +535,7 @@ export function SupportTicketsPanel({
                         }))
                       }
                       placeholder="Write a new reply (appends to thread & emails customer)..."
-                      className="block min-h-10 w-full resize-y rounded-lg border border-white/15 bg-background-alt px-3 py-2.5 text-xs leading-snug text-foreground placeholder:text-subtle focus:border-primary"
+                      className="block min-h-10 w-full resize-y rounded-lg border border-foreground/15 bg-background-alt px-3 py-2.5 text-xs leading-snug text-foreground placeholder:text-subtle focus:border-primary"
                     />
                   </div>
 

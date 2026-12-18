@@ -106,11 +106,11 @@ export function AuthForm({ mode }: AuthFormProps) {
       </Button>
 
       <div className="my-6 flex items-center gap-3">
-        <div className="h-px flex-1 bg-white/10" />
+        <div className="h-px flex-1 bg-foreground/10" />
         <span className="font-mono text-xs font-medium text-subtle uppercase">
           or
         </span>
-        <div className="h-px flex-1 bg-white/10" />
+        <div className="h-px flex-1 bg-foreground/10" />
       </div>
 
       <form onSubmit={handleSubmit} className="space-y-5">
@@ -131,7 +131,7 @@ export function AuthForm({ mode }: AuthFormProps) {
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               placeholder="Alex Mercer"
-              className="min-h-12 w-full rounded-xl border border-white/15 bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-subtle"
+              className="min-h-12 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-subtle"
             />
           </div>
         ) : null}
@@ -163,7 +163,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="min-h-12 w-full rounded-xl border border-white/15 bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-subtle"
+            className="min-h-12 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-base text-foreground placeholder:text-subtle"
           />
           <p className="field-error text-xs text-secondary-soft">
             Enter a valid email, like you@example.com.
@@ -217,7 +217,7 @@ export function AuthForm({ mode }: AuthFormProps) {
             aria-describedby={isSignup ? "password-hint" : undefined}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="min-h-12 w-full rounded-xl border border-white/15 bg-background px-3.5 py-2.5 text-base text-foreground"
+            className="min-h-12 w-full rounded-xl border border-foreground/15 bg-background px-3.5 py-2.5 text-base text-foreground"
           />
           <p className="field-error text-xs text-secondary-soft">
             Password must be at least 8 characters.

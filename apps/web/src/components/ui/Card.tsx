@@ -6,8 +6,8 @@ export type CardPadding = "none" | "sm" | "md" | "lg";
 const VARIANT_CLASSES: Record<CardVariant, string> = {
   panel: "hud-panel",
   active: "hud-active-border hud-glow-card",
-  solid: "border border-white/10 bg-surface",
-  inset: "border border-white/10 bg-background/70",
+  solid: "border border-foreground/10 bg-surface",
+  inset: "border border-foreground/10 bg-background/70",
 };
 
 const PADDING_CLASSES: Record<CardPadding, string> = {

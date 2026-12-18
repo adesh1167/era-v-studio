@@ -56,13 +56,16 @@ export const metadata: Metadata = {
       "Turn a selfie into Era V Farewell photos, or a 1080p video from Chapter V to Chapter VI.",
   },
   other: {
-    "color-scheme": "dark",
+    "color-scheme": "light dark",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090b",
-  colorScheme: "dark",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafaf9" },
+    { media: "(prefers-color-scheme: dark)", color: "#09090b" },
+  ],
+  colorScheme: "light dark",
 };
 
 export default function RootLayout({

@@ -211,7 +211,7 @@ export default function AdminTeamPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="teammate@domain.com"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
               />
             </div>
 
@@ -226,7 +226,7 @@ export default function AdminTeamPage() {
                 id="appoint-role"
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as AdminRole)}
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground focus:border-primary-soft focus:outline-none"
               >
                 {ROLE_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -251,7 +251,7 @@ export default function AdminTeamPage() {
                 value={appointReason}
                 onChange={(e) => setAppointReason(e.target.value)}
                 placeholder="e.g., Onboarding customer support specialist"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
               />
             </div>
           </div>
@@ -353,7 +353,7 @@ export default function AdminTeamPage() {
                               });
                             }
                           }}
-                          className="rounded-lg border border-white/15 bg-background px-2 py-1 text-xs text-foreground"
+                          className="rounded-lg border border-foreground/15 bg-background px-2 py-1 text-xs text-foreground"
                         >
                           {ROLE_OPTIONS.map((opt) => (
                             <option key={opt.value} value={opt.value}>
@@ -422,7 +422,7 @@ export default function AdminTeamPage() {
                 value={mutationReason}
                 onChange={(e) => setMutationReason(e.target.value)}
                 placeholder="e.g., Role transition or offboarding"
-                className="w-full rounded-lg border border-white/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
+                className="w-full rounded-lg border border-foreground/15 bg-background px-3 py-2 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
               />
             </div>
             <div className="flex justify-end gap-2 pt-2">
