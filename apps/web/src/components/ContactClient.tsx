@@ -18,8 +18,8 @@ import {
   Badge,
   Button,
   Card,
-  PaginationControls,
   SectionHeading,
+  ServerPaginationControls,
 } from "@/components/ui";
 import { useAuth } from "./AuthProvider";
 import {
@@ -29,7 +29,7 @@ import {
   type SupportTicketStatus,
 } from "@/lib/contactIssues";
 import { formatJobDate } from "@/lib/jobs";
-import { paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const USER_TICKETS_PAGE_SIZE = 6;
 
@@ -71,7 +71,15 @@ export function ContactClient() {
 
   // Single-open accordion state (all collapsed by default)
   const [expandedTicketId, setExpandedTicketId] = useState<string | null>(null);
-  const [ticketsPage, setTicketsPage] = useState(1);
+  const [ticketsCursorStack, setTicketsCursorStack] = useState<Array<string | null>>([
+    null,
+  ]);
+  const [ticketsPageIndex, setTicketsPageIndex] = useState(0);
+  const [ticketsPagination, setTicketsPagination] = useState<CursorPaginationMeta>({
+    pageSize: USER_TICKETS_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
 
   // Per-ticket threaded follow-up reply state
   const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
@@ -84,31 +92,78 @@ export function ContactClient() {
   const supportEmail =
     process.env.NEXT_PUBLIC_SUPPORT_EMAIL || "support@eravstudio.com";
 
-  const loadTickets = useCallback(async () => {
-    if (!user) return;
-    setLoadingTickets(true);
-    setTicketsError(null);
-    try {
-      const token = await getIdToken();
-      if (!token) return;
-      const res = await fetch("/api/contact", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      const data = (await res.json().catch(() => ({}))) as {
-        tickets?: SupportTicket[];
-        error?: string;
-      };
-      if (!res.ok) {
-        setTicketsError(data.error || "Unable to load your recent tickets.");
-        return;
+  const loadTickets = useCallback(
+    async (cursor: string | null = null) => {
+      if (!user) return;
+      setLoadingTickets(true);
+      setTicketsError(null);
+      try {
+        const token = await getIdToken();
+        if (!token) return;
+        const params = new URLSearchParams();
+        params.set("limit", String(USER_TICKETS_PAGE_SIZE));
+        if (cursor) params.set("cursor", cursor);
+        const res = await fetch(`/api/contact?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          tickets?: SupportTicket[];
+          pagination?: CursorPaginationMeta;
+          error?: string;
+        };
+        if (!res.ok) {
+          setTicketsError(data.error || "Unable to load your recent tickets.");
+          return;
+        }
+        const items = Array.isArray(data.tickets) ? data.tickets : [];
+        setTickets(items);
+        setTicketsPagination(
+          data.pagination ?? {
+            pageSize: USER_TICKETS_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: items.length,
+          }
+        );
+        if (!cursor) {
+          setTicketsCursorStack([null]);
+          setTicketsPageIndex(0);
+        }
+      } catch {
+        setTicketsError("Unable to load your recent tickets right now.");
+      } finally {
+        setLoadingTickets(false);
       }
-      setTickets(Array.isArray(data.tickets) ? data.tickets : []);
-    } catch {
-      setTicketsError("Unable to load your recent tickets right now.");
-    } finally {
-      setLoadingTickets(false);
+    },
+    [user, getIdToken]
+  );
+
+  const handleTicketsNext = () => {
+    if (
+      !ticketsPagination.hasMore ||
+      !ticketsPagination.nextCursor ||
+      loadingTickets
+    ) {
+      return;
     }
-  }, [user, getIdToken]);
+    const nextCursor = ticketsPagination.nextCursor;
+    const nextIdx = ticketsPageIndex + 1;
+    setTicketsCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(nextCursor);
+      return copy;
+    });
+    setTicketsPageIndex(nextIdx);
+    void loadTickets(nextCursor);
+  };
+
+  const handleTicketsPrev = () => {
+    if (ticketsPageIndex <= 0 || loadingTickets) return;
+    const prevIdx = Math.max(0, ticketsPageIndex - 1);
+    const prevCursor = ticketsCursorStack[prevIdx] ?? null;
+    setTicketsPageIndex(prevIdx);
+    void loadTickets(prevCursor);
+  };
 
   useEffect(() => {
     if (loading || !user) return;
@@ -118,11 +173,12 @@ export function ContactClient() {
       try {
         const token = await getIdToken();
         if (!token || cancelled) return;
-        const res = await fetch("/api/contact", {
+        const res = await fetch(`/api/contact?limit=${USER_TICKETS_PAGE_SIZE}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         const data = (await res.json().catch(() => ({}))) as {
           tickets?: SupportTicket[];
+          pagination?: CursorPaginationMeta;
           error?: string;
         };
         if (cancelled) return;
@@ -130,8 +186,17 @@ export function ContactClient() {
           setTicketsError(data.error || "Unable to load your recent tickets.");
           return;
         }
+        const items = Array.isArray(data.tickets) ? data.tickets : [];
         setTicketsError(null);
-        setTickets(Array.isArray(data.tickets) ? data.tickets : []);
+        setTickets(items);
+        setTicketsPagination(
+          data.pagination ?? {
+            pageSize: USER_TICKETS_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: items.length,
+          }
+        );
       } catch {
         if (!cancelled) {
           setTicketsError("Unable to load your recent tickets right now.");
@@ -519,7 +584,7 @@ export function ContactClient() {
             </Card>
           ) : (
             <div className="space-y-3">
-              {paginateItems(tickets, ticketsPage, USER_TICKETS_PAGE_SIZE).items.map((ticket) => {
+              {tickets.map((ticket) => {
                 const statusMeta = ticketStatusBadge(ticket.status);
                 const threadMessages =
                   ticket.messages && ticket.messages.length > 0
@@ -715,11 +780,15 @@ export function ContactClient() {
                 );
               })}
 
-              <PaginationControls
-                currentPage={ticketsPage}
-                totalItems={tickets.length}
-                pageSize={USER_TICKETS_PAGE_SIZE}
-                onPageChange={setTicketsPage}
+              <ServerPaginationControls
+                page={ticketsPageIndex + 1}
+                pageSize={ticketsPagination.pageSize}
+                itemCount={tickets.length}
+                hasMore={ticketsPagination.hasMore}
+                totalCount={ticketsPagination.totalCount}
+                loading={loadingTickets}
+                onPrev={handleTicketsPrev}
+                onNext={handleTicketsNext}
                 itemLabel="tickets"
               />
             </div>

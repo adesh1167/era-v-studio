@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Bug, RefreshCw, RotateCcw, Search, Undo2, X } from "lucide-react";
 import type { AdminJobView } from "@retro-studio/shared";
 import {
@@ -9,13 +9,13 @@ import {
   Button,
   ButtonLink,
   Card,
-  PaginationControls,
+  ServerPaginationControls,
 } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { JobDebugModal } from "@/components/admin/JobDebugModal";
 import { formatJobDate } from "@/lib/jobs";
-import { matchesDateRange, paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const JOBS_PAGE_SIZE = 20;
 
@@ -29,8 +29,9 @@ type JobFilter =
 
 interface JobsQueueResponse {
   jobs: AdminJobView[];
-  counts: Record<JobFilter, number>;
+  counts?: Record<JobFilter, number>;
   filter: JobFilter;
+  pagination: CursorPaginationMeta;
 }
 
 const FILTER_TABS: Array<{ id: JobFilter; label: string }> = [
@@ -46,10 +47,27 @@ export default function AdminJobsQueuePage() {
   const { adminFetch } = useAdmin();
   const [filter, setFilter] = useState<JobFilter>("stuck");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [page, setPage] = useState(1);
-  const [data, setData] = useState<JobsQueueResponse | null>(null);
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const [jobs, setJobs] = useState<AdminJobView[]>([]);
+  const [counts, setCounts] = useState<Record<JobFilter, number>>({
+    all: 0,
+    stuck: 0,
+    failed_unrefunded: 0,
+    in_progress: 0,
+    failed: 0,
+    completed: 0,
+  });
+  const [pagination, setPagination] = useState<CursorPaginationMeta>({
+    pageSize: JOBS_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -62,35 +80,49 @@ export default function AdminJobsQueuePage() {
   const [submitting, setSubmitting] = useState(false);
   const [debugJobId, setDebugJobId] = useState<string | null>(null);
 
-  const loadJobs = useCallback(
-    async (activeFilter: JobFilter) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const res = await adminFetch<JobsQueueResponse>(
-          `/api/admin/jobs?filter=${activeFilter}&limit=200`
-        );
-        setData(res);
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to load jobs queue."
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [adminFetch]
-  );
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setCursorStack([null]);
+      setPageIndex(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  const currentCursor = cursorStack[pageIndex] ?? null;
 
   useEffect(() => {
     let cancelled = false;
-    async function init() {
+    setLoading(true);
+
+    async function fetchPage() {
       try {
+        const params = new URLSearchParams();
+        params.set("filter", filter);
+        params.set("limit", String(JOBS_PAGE_SIZE));
+        if (currentCursor) {
+          params.set("cursor", currentCursor);
+          params.set("includeCounts", "0");
+        }
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (fromDate) params.set("from", fromDate);
+        if (toDate) params.set("to", toDate);
+
         const res = await adminFetch<JobsQueueResponse>(
-          `/api/admin/jobs?filter=${filter}&limit=200`
+          `/api/admin/jobs?${params.toString()}`
         );
         if (cancelled) return;
-        setData(res);
+        setJobs(res.jobs);
+        if (res.counts) {
+          setCounts(res.counts);
+        }
+        setPagination(
+          res.pagination ?? {
+            pageSize: JOBS_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+          }
+        );
         setError(null);
       } catch (err) {
         if (cancelled) return;
@@ -103,11 +135,33 @@ export default function AdminJobsQueuePage() {
         }
       }
     }
-    void init();
+
+    void fetchPage();
     return () => {
       cancelled = true;
     };
-  }, [filter, adminFetch]);
+  }, [filter, currentCursor, debouncedSearch, fromDate, toDate, refreshTick, adminFetch]);
+
+  const resetToFirstPage = () => {
+    setCursorStack([null]);
+    setPageIndex(0);
+  };
+
+  const handleNext = () => {
+    if (!pagination.hasMore || !pagination.nextCursor || loading) return;
+    const nextIdx = pageIndex + 1;
+    setCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(pagination.nextCursor);
+      return copy;
+    });
+    setPageIndex(nextIdx);
+  };
+
+  const handlePrev = () => {
+    if (pageIndex <= 0 || loading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  };
 
   const handleConfirmAction = async () => {
     if (!pendingAction) return;
@@ -143,7 +197,7 @@ export default function AdminJobsQueuePage() {
       }
       setPendingAction(null);
       setActionReason("");
-      await loadJobs(filter);
+      setRefreshTick((t) => t + 1);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to perform job action."
@@ -152,29 +206,6 @@ export default function AdminJobsQueuePage() {
       setSubmitting(false);
     }
   };
-
-  const filteredJobs = useMemo(() => {
-    const jobs = data?.jobs ?? [];
-    const q = searchQuery.trim().toLowerCase();
-    return jobs.filter((job) => {
-      if (!matchesDateRange(job.createdAt || job.updatedAt, fromDate, toDate)) {
-        return false;
-      }
-      if (!q) return true;
-      return (
-        job.id.toLowerCase().includes(q) ||
-        (job.userEmail ?? "").toLowerCase().includes(q) ||
-        job.userId.toLowerCase().includes(q) ||
-        job.templateId.toLowerCase().includes(q) ||
-        job.outputType.toLowerCase().includes(q)
-      );
-    });
-  }, [data, searchQuery, fromDate, toDate]);
-
-  const paginated = useMemo(
-    () => paginateItems(filteredJobs, page, JOBS_PAGE_SIZE),
-    [filteredJobs, page]
-  );
 
   const hasFilters = Boolean(searchQuery.trim() || fromDate || toDate);
 
@@ -193,7 +224,7 @@ export default function AdminJobsQueuePage() {
         <Button
           variant="secondary"
           size="xs"
-          onClick={() => void loadJobs(filter)}
+          onClick={() => setRefreshTick((t) => t + 1)}
           disabled={loading}
         >
           <RefreshCw
@@ -207,14 +238,14 @@ export default function AdminJobsQueuePage() {
       <div className="no-scrollbar flex flex-nowrap items-center gap-2 overflow-x-auto">
         {FILTER_TABS.map((tab) => {
           const active = filter === tab.id;
-          const count = data?.counts?.[tab.id] ?? 0;
+          const count = counts[tab.id] ?? 0;
           return (
             <button
               key={tab.id}
               type="button"
               onClick={() => {
                 setFilter(tab.id);
-                setPage(1);
+                resetToFirstPage();
               }}
               className={`inline-flex shrink-0 items-center gap-2 rounded-xl border px-3 py-2 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                 active
@@ -240,10 +271,7 @@ export default function AdminJobsQueuePage() {
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search job ID, email, UID, template, or format..."
             aria-label="Search jobs"
             className="h-10 w-full rounded-xl border border-foreground/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
@@ -254,7 +282,7 @@ export default function AdminJobsQueuePage() {
           value={fromDate}
           onChange={(e) => {
             setFromDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="From date"
           title="From date"
@@ -265,7 +293,7 @@ export default function AdminJobsQueuePage() {
           value={toDate}
           onChange={(e) => {
             setToDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="To date"
           title="To date"
@@ -281,7 +309,7 @@ export default function AdminJobsQueuePage() {
               setSearchQuery("");
               setFromDate("");
               setToDate("");
-              setPage(1);
+              resetToFirstPage();
             }}
             className="h-10 w-10 shrink-0"
           >
@@ -313,7 +341,7 @@ export default function AdminJobsQueuePage() {
               </tr>
             </thead>
             <tbody>
-              {!data || paginated.items.length === 0 ? (
+              {loading || jobs.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="py-10 text-center text-muted">
                     {loading
@@ -322,7 +350,7 @@ export default function AdminJobsQueuePage() {
                   </td>
                 </tr>
               ) : (
-                paginated.items.map((job) => (
+                jobs.map((job) => (
                   <tr key={job.id}>
                     <td>
                       <div className="font-mono text-xs text-foreground">
@@ -447,11 +475,15 @@ export default function AdminJobsQueuePage() {
             </tbody>
           </table>
         </div>
-        <PaginationControls
-          currentPage={paginated.page}
-          totalItems={paginated.totalItems}
-          pageSize={JOBS_PAGE_SIZE}
-          onPageChange={setPage}
+        <ServerPaginationControls
+          page={pageIndex + 1}
+          pageSize={pagination.pageSize}
+          itemCount={jobs.length}
+          hasMore={pagination.hasMore}
+          totalCount={pagination.totalCount}
+          loading={loading}
+          onPrev={handlePrev}
+          onNext={handleNext}
           itemLabel="jobs"
           className="px-2 pb-1"
         />

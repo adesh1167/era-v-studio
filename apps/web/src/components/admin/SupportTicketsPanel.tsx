@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   Clock,
   Inbox,
@@ -14,14 +14,20 @@ import {
   UserSearch,
   X,
 } from "lucide-react";
-import { Alert, Badge, Button, Card, PaginationControls } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ServerPaginationControls,
+} from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import type {
   SupportTicket,
   SupportTicketStatus,
 } from "@/lib/contactIssues";
 import { formatJobDate } from "@/lib/jobs";
-import { matchesDateRange, paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const TICKETS_PAGE_SIZE = 10;
 
@@ -59,15 +65,24 @@ export function SupportTicketsPanel({
   const { adminFetch } = useAdmin();
   const [filter, setFilter] = useState<TicketFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [page, setPage] = useState(1);
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
+
   const [tickets, setTickets] = useState<SupportTicket[]>([]);
   const [counts, setCounts] = useState<TicketCounts>({
     total: 0,
     open: 0,
     in_progress: 0,
     resolved: 0,
+  });
+  const [pagination, setPagination] = useState<CursorPaginationMeta>({
+    pageSize: TICKETS_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
   });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,11 +94,29 @@ export function SupportTicketsPanel({
   >({});
   const [savingId, setSavingId] = useState<string | null>(null);
 
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedSearch(searchQuery.trim());
+      setCursorStack([null]);
+      setPageIndex(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const applyTicketPayload = useCallback(
-    (res: { tickets: SupportTicket[]; counts: TicketCounts }) => {
+    (res: {
+      tickets: SupportTicket[];
+      counts?: TicketCounts;
+      pagination?: CursorPaginationMeta;
+    }) => {
       setTickets(res.tickets);
-      setCounts(res.counts);
-      onOpenCountChange?.(res.counts.open);
+      if (res.counts) {
+        setCounts(res.counts);
+        onOpenCountChange?.(res.counts.open);
+      }
+      if (res.pagination) {
+        setPagination(res.pagination);
+      }
       setDraftReplies((prev) => {
         const next = { ...prev };
         for (const ticket of res.tickets) {
@@ -104,38 +137,30 @@ export function SupportTicketsPanel({
     [onOpenCountChange]
   );
 
-  const loadTickets = useCallback(
-    async (nextFilter: TicketFilter = filter) => {
-      setLoading(true);
-      setError(null);
-      try {
-        const qs = nextFilter === "all" ? "" : `?status=${nextFilter}`;
-        const res = await adminFetch<{
-          tickets: SupportTicket[];
-          counts: TicketCounts;
-        }>(`/api/admin/contact-messages${qs}`);
-        applyTicketPayload(res);
-      } catch (err) {
-        setError(
-          err instanceof Error ? err.message : "Failed to load support tickets."
-        );
-      } finally {
-        setLoading(false);
-      }
-    },
-    [adminFetch, applyTicketPayload, filter]
-  );
+  const currentCursor = cursorStack[pageIndex] ?? null;
 
   useEffect(() => {
     let cancelled = false;
-    const qs = filter === "all" ? "" : `?status=${filter}`;
+    setLoading(true);
 
     const run = async () => {
       try {
+        const params = new URLSearchParams();
+        params.set("limit", String(TICKETS_PAGE_SIZE));
+        if (filter !== "all") params.set("status", filter);
+        if (currentCursor) {
+          params.set("cursor", currentCursor);
+          params.set("includeCounts", "0");
+        }
+        if (debouncedSearch) params.set("q", debouncedSearch);
+        if (fromDate) params.set("from", fromDate);
+        if (toDate) params.set("to", toDate);
+
         const res = await adminFetch<{
           tickets: SupportTicket[];
-          counts: TicketCounts;
-        }>(`/api/admin/contact-messages${qs}`);
+          counts?: TicketCounts;
+          pagination: CursorPaginationMeta;
+        }>(`/api/admin/contact-messages?${params.toString()}`);
         if (cancelled) return;
         setError(null);
         applyTicketPayload(res);
@@ -158,7 +183,37 @@ export function SupportTicketsPanel({
     return () => {
       cancelled = true;
     };
-  }, [adminFetch, applyTicketPayload, filter]);
+  }, [
+    adminFetch,
+    applyTicketPayload,
+    filter,
+    currentCursor,
+    debouncedSearch,
+    fromDate,
+    toDate,
+    refreshTick,
+  ]);
+
+  const resetToFirstPage = () => {
+    setCursorStack([null]);
+    setPageIndex(0);
+  };
+
+  const handleNext = () => {
+    if (!pagination.hasMore || !pagination.nextCursor || loading) return;
+    const nextIdx = pageIndex + 1;
+    setCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(pagination.nextCursor);
+      return copy;
+    });
+    setPageIndex(nextIdx);
+  };
+
+  const handlePrev = () => {
+    if (pageIndex <= 0 || loading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  };
 
   const handleSaveTicket = async (ticket: SupportTicket) => {
     setSavingId(ticket.id);
@@ -203,7 +258,7 @@ export function SupportTicketsPanel({
       } else {
         setNotice(`Updated ticket ${refCode} (${statusText}).`);
       }
-      await loadTickets(filter);
+      setRefreshTick((t) => t + 1);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Unable to update support ticket."
@@ -212,26 +267,6 @@ export function SupportTicketsPanel({
       setSavingId(null);
     }
   };
-
-  const filteredTickets = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return tickets.filter((ticket) => {
-      if (!matchesDateRange(ticket.createdAt, fromDate, toDate)) return false;
-      if (!q) return true;
-      return (
-        ticket.id.toLowerCase().includes(q) ||
-        ticket.userEmail.toLowerCase().includes(q) ||
-        ticket.userName.toLowerCase().includes(q) ||
-        ticket.issueLabel.toLowerCase().includes(q) ||
-        ticket.message.toLowerCase().includes(q)
-      );
-    });
-  }, [tickets, searchQuery, fromDate, toDate]);
-
-  const paginated = useMemo(
-    () => paginateItems(filteredTickets, page, TICKETS_PAGE_SIZE),
-    [filteredTickets, page]
-  );
 
   const hasFilters = Boolean(searchQuery.trim() || fromDate || toDate);
 
@@ -256,7 +291,7 @@ export function SupportTicketsPanel({
               type="button"
               onClick={() => {
                 setFilter(tab.id);
-                setPage(1);
+                resetToFirstPage();
               }}
               className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold tracking-wider whitespace-nowrap uppercase transition ${
                 filter === tab.id
@@ -275,7 +310,7 @@ export function SupportTicketsPanel({
         <Button
           variant="secondary"
           size="xs"
-          onClick={() => void loadTickets(filter)}
+          onClick={() => setRefreshTick((t) => t + 1)}
           disabled={loading}
           className="shrink-0 gap-1.5 whitespace-nowrap"
         >
@@ -296,10 +331,7 @@ export function SupportTicketsPanel({
           <input
             type="search"
             value={searchQuery}
-            onChange={(e) => {
-              setSearchQuery(e.target.value);
-              setPage(1);
-            }}
+            onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search ticket ID, customer email, name, issue, or message..."
             aria-label="Search support tickets"
             className="h-10 w-full rounded-xl border border-foreground/15 bg-surface pr-3.5 pl-10 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none"
@@ -310,7 +342,7 @@ export function SupportTicketsPanel({
           value={fromDate}
           onChange={(e) => {
             setFromDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="From date"
           title="From date"
@@ -321,7 +353,7 @@ export function SupportTicketsPanel({
           value={toDate}
           onChange={(e) => {
             setToDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="To date"
           title="To date"
@@ -337,7 +369,7 @@ export function SupportTicketsPanel({
               setSearchQuery("");
               setFromDate("");
               setToDate("");
-              setPage(1);
+              resetToFirstPage();
             }}
             className="h-10 w-10 shrink-0"
           >
@@ -363,7 +395,7 @@ export function SupportTicketsPanel({
           <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           <span>Loading support tickets...</span>
         </div>
-      ) : paginated.items.length === 0 ? (
+      ) : tickets.length === 0 ? (
         <Card className="rounded-2xl p-8 text-center">
           <span className="mx-auto flex h-11 w-11 items-center justify-center rounded-xl border border-foreground/10 bg-surface text-muted">
             <Inbox className="h-5 w-5" aria-hidden="true" />
@@ -377,7 +409,7 @@ export function SupportTicketsPanel({
         </Card>
       ) : (
         <div className="space-y-4">
-          {paginated.items.map((ticket) => {
+          {tickets.map((ticket) => {
             const statusMeta = statusBadgeMeta(ticket.status);
             const currentStatus = draftStatuses[ticket.id] ?? ticket.status;
             const currentReply = draftReplies[ticket.id] ?? "";
@@ -564,11 +596,15 @@ export function SupportTicketsPanel({
             );
           })}
 
-          <PaginationControls
-            currentPage={paginated.page}
-            totalItems={paginated.totalItems}
-            pageSize={TICKETS_PAGE_SIZE}
-            onPageChange={setPage}
+          <ServerPaginationControls
+            page={pageIndex + 1}
+            pageSize={pagination.pageSize}
+            itemCount={tickets.length}
+            hasMore={pagination.hasMore}
+            totalCount={pagination.totalCount}
+            loading={loading}
+            onPrev={handlePrev}
+            onNext={handleNext}
             itemLabel="tickets"
           />
         </div>

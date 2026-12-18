@@ -1,7 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { FieldValue } from "firebase-admin/firestore";
 import { getAdminDb } from "@/lib/firebase/admin";
-import { toIsoString, verifyAdminRequest } from "@/lib/adminAuth";
+import {
+  toIsoString,
+  verifyAdminRequest,
+  writeAdminAuditLog,
+} from "@/lib/adminAuth";
 import {
   buildTicketEmailMessageId,
   sendSupportReplyEmail,
@@ -89,6 +93,7 @@ export async function PATCH(
     }
 
     const prevData = snap.data() ?? {};
+    const prevStatus = normalizeTicketStatus(prevData.status);
     const nowIso = new Date().toISOString();
     const createdAt = toIsoString(prevData.createdAt, nowIso);
     const prevRepliedAt = toIsoString(prevData.repliedAt, "") || null;
@@ -198,6 +203,46 @@ export async function PATCH(
         replyEmailError =
           err instanceof Error ? err.message : "Email delivery failed.";
       }
+    }
+
+    const statusChanged = rawStatus !== undefined && ticket.status !== prevStatus;
+    if (newMessage || statusChanged) {
+      const shortRef = ticket.id.slice(0, 8).toUpperCase();
+      const action = newMessage
+        ? "support.ticket.reply"
+        : "support.ticket.status";
+      const reason = newMessage
+        ? statusChanged
+          ? `Replied to ticket #${shortRef} (${ticket.userEmail}) and updated status ${prevStatus} → ${ticket.status}`
+          : `Replied to ticket #${shortRef} (${ticket.userEmail})`
+        : `Updated ticket #${shortRef} (${ticket.userEmail}) status: ${prevStatus} → ${ticket.status}`;
+
+      await writeAdminAuditLog({
+        admin: auth.admin,
+        action,
+        targetType: "support_ticket",
+        targetId: ticket.id,
+        reason,
+        before: {
+          status: prevStatus,
+          messageCount: existingMessages.length,
+          userEmail: ticket.userEmail,
+          issueLabel: ticket.issueLabel,
+        },
+        after: {
+          status: ticket.status,
+          messageCount: ticket.messages.length,
+          userEmail: ticket.userEmail,
+          issueLabel: ticket.issueLabel,
+          ...(newMessage
+            ? {
+                replyPreview: newMessage.body.slice(0, 200),
+                replyEmailSent,
+                replyEmailError,
+              }
+            : {}),
+        },
+      });
     }
 
     return NextResponse.json({

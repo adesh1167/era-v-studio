@@ -6,4 +6,5 @@ export * from "./debug";
 export * from "./pricing";
 export * from "./templates";
 export * from "./admin";
+export * from "./showcase";
 export * from "./emailTemplate";

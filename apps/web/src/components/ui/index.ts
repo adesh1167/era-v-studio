@@ -36,7 +36,9 @@ export {
 } from "./MissionCostCarousel";
 export {
   PaginationControls,
+  ServerPaginationControls,
   type PaginationControlsProps,
+  type ServerPaginationControlsProps,
 } from "./PaginationControls";
 export {
   SectionHeading,

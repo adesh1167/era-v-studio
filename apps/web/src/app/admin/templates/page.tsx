@@ -34,6 +34,7 @@ import {
 } from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
+import { AdminShowcaseManager } from "@/components/admin/AdminShowcaseManager";
 import { getTemplateAssetForTemplate } from "@/lib/assets";
 import { paginateItems } from "@/lib/pagination";
 
@@ -232,6 +233,12 @@ export default function AdminTemplatesPage() {
           ) : null}
         </div>
         <div className="flex flex-wrap gap-2">
+          <a
+            href="#tiktok-showcase"
+            className="inline-flex h-8 items-center gap-1.5 rounded-xl border border-foreground/15 bg-surface px-3 font-mono text-[11px] font-semibold tracking-wider text-muted-soft uppercase transition hover:border-primary-soft/50 hover:text-primary-light"
+          >
+            TikTok Showcase
+          </a>
           <Button
             variant="secondary"
             size="xs"
@@ -454,6 +461,8 @@ export default function AdminTemplatesPage() {
           />
         </>
       )}
+
+      <AdminShowcaseManager />
 
       <AdminDialog
         open={createOpen}

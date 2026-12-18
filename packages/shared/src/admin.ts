@@ -109,7 +109,9 @@ export type AdminAuditTargetType =
   | "transaction"
   | "team"
   | "settings"
-  | "template";
+  | "template"
+  | "showcase"
+  | "support_ticket";
 
 export const TemplatePublishStatusSchema = z.enum([
   "draft",

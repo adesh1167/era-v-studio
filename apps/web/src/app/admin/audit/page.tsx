@@ -1,14 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, X } from "lucide-react";
 import type { AdminAuditLog } from "@retro-studio/shared";
-import { Alert, Badge, Button, Card, PaginationControls } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ServerPaginationControls,
+} from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { formatJobDate } from "@/lib/jobs";
-import { matchesDateRange, paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const AUDIT_PAGE_SIZE = 20;
+
+interface AuditLogsResponse {
+  logs: AdminAuditLog[];
+  scopedToSelf: boolean;
+  pagination: CursorPaginationMeta;
+}
 
 function formatAuditTarget(entry: AdminAuditLog): string {
   if (entry.targetType === "team") {
@@ -23,6 +35,16 @@ function formatAuditTarget(entry: AdminAuditLog): string {
     const email = afterEmail || beforeEmail;
     return `team:${email || entry.targetId}`;
   }
+  if (entry.targetType === "support_ticket") {
+    const email =
+      entry.after && typeof entry.after.userEmail === "string"
+        ? entry.after.userEmail.trim()
+        : "";
+    const shortRef = entry.targetId.slice(0, 8).toUpperCase();
+    return email
+      ? `ticket:#${shortRef} (${email})`
+      : `ticket:#${shortRef}`;
+  }
   return `${entry.targetType}:${entry.targetId}`;
 }
 
@@ -30,54 +52,83 @@ export default function AdminAuditLogPage() {
   const { adminFetch } = useAdmin();
   const [logs, setLogs] = useState<AdminAuditLog[]>([]);
   const [scopedToSelf, setScopedToSelf] = useState(false);
+  const [pagination, setPagination] = useState<CursorPaginationMeta>({
+    pageSize: AUDIT_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
+
   const [actionFilter, setActionFilter] = useState("");
   const [actorFilter, setActorFilter] = useState("");
   const [searchFilter, setSearchFilter] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [page, setPage] = useState(1);
+
+  // Debounced text filters so typing doesn't fire a request per keystroke
+  const [debouncedFilters, setDebouncedFilters] = useState({
+    action: "",
+    actor: "",
+    q: "",
+  });
+
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [refreshTick, setRefreshTick] = useState(0);
+
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const loadLogs = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setDebouncedFilters({
+        action: actionFilter.trim(),
+        actor: actorFilter.trim(),
+        q: searchFilter.trim(),
+      });
+      setCursorStack([null]);
+      setPageIndex(0);
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [actionFilter, actorFilter, searchFilter]);
+
+  const currentCursor = cursorStack[pageIndex] ?? null;
+
+  const buildQueryString = useCallback(
+    (cursor: string | null) => {
       const params = new URLSearchParams();
-      if (actionFilter.trim()) params.set("action", actionFilter.trim());
-      if (actorFilter.trim()) params.set("actor", actorFilter.trim());
-      const qs = params.toString() ? `?${params.toString()}` : "";
-      const res = await adminFetch<{
-        logs: AdminAuditLog[];
-        scopedToSelf: boolean;
-      }>(`/api/admin/audit-logs${qs}`);
-      setLogs(res.logs);
-      setScopedToSelf(res.scopedToSelf);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Unable to load audit logs."
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [actionFilter, actorFilter, adminFetch]);
+      params.set("limit", String(AUDIT_PAGE_SIZE));
+      if (cursor) params.set("cursor", cursor);
+      if (debouncedFilters.action) params.set("action", debouncedFilters.action);
+      if (debouncedFilters.actor) params.set("actor", debouncedFilters.actor);
+      if (debouncedFilters.q) params.set("q", debouncedFilters.q);
+      if (fromDate) params.set("from", fromDate);
+      if (toDate) params.set("to", toDate);
+      return `?${params.toString()}`;
+    },
+    [debouncedFilters, fromDate, toDate]
+  );
 
   useEffect(() => {
     let cancelled = false;
-    async function init() {
+    setLoading(true);
+
+    async function fetchPage() {
       try {
-        const params = new URLSearchParams();
-        if (actionFilter.trim()) params.set("action", actionFilter.trim());
-        if (actorFilter.trim()) params.set("actor", actorFilter.trim());
-        const qs = params.toString() ? `?${params.toString()}` : "";
-        const res = await adminFetch<{
-          logs: AdminAuditLog[];
-          scopedToSelf: boolean;
-        }>(`/api/admin/audit-logs${qs}`);
+        const qs = buildQueryString(currentCursor);
+        const res = await adminFetch<AuditLogsResponse>(
+          `/api/admin/audit-logs${qs}`
+        );
         if (cancelled) return;
         setLogs(res.logs);
         setScopedToSelf(res.scopedToSelf);
+        setPagination(
+          res.pagination ?? {
+            pageSize: AUDIT_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+          }
+        );
         setError(null);
       } catch (err) {
         if (cancelled) return;
@@ -90,31 +141,33 @@ export default function AdminAuditLogPage() {
         }
       }
     }
-    void init();
+
+    void fetchPage();
     return () => {
       cancelled = true;
     };
-  }, [actionFilter, actorFilter, adminFetch]);
+  }, [adminFetch, buildQueryString, currentCursor, refreshTick]);
 
-  const filteredLogs = useMemo(() => {
-    const q = searchFilter.trim().toLowerCase();
-    return logs.filter((entry) => {
-      if (!matchesDateRange(entry.createdAt, fromDate, toDate)) return false;
-      if (!q) return true;
-      const targetText = formatAuditTarget(entry).toLowerCase();
-      return (
-        targetText.includes(q) ||
-        entry.reason.toLowerCase().includes(q) ||
-        entry.action.toLowerCase().includes(q) ||
-        entry.actorEmail.toLowerCase().includes(q)
-      );
+  const resetToFirstPage = () => {
+    setCursorStack([null]);
+    setPageIndex(0);
+  };
+
+  const handleNext = () => {
+    if (!pagination.hasMore || !pagination.nextCursor || loading) return;
+    const nextIdx = pageIndex + 1;
+    setCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(pagination.nextCursor);
+      return copy;
     });
-  }, [logs, searchFilter, fromDate, toDate]);
+    setPageIndex(nextIdx);
+  };
 
-  const paginated = useMemo(
-    () => paginateItems(filteredLogs, page, AUDIT_PAGE_SIZE),
-    [filteredLogs, page]
-  );
+  const handlePrev = () => {
+    if (pageIndex <= 0 || loading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  };
 
   const hasActiveFilters = Boolean(
     actionFilter.trim() ||
@@ -140,7 +193,7 @@ export default function AdminAuditLogPage() {
         <Button
           variant="secondary"
           size="xs"
-          onClick={() => void loadLogs()}
+          onClick={() => setRefreshTick((t) => t + 1)}
           disabled={loading}
         >
           <RefreshCw
@@ -155,42 +208,33 @@ export default function AdminAuditLogPage() {
         <input
           type="search"
           value={actionFilter}
-          onChange={(e) => {
-            setActionFilter(e.target.value);
-            setPage(1);
-          }}
-          placeholder="Action (e.g. job.refund)..."
+          onChange={(e) => setActionFilter(e.target.value)}
+          placeholder="Action (e.g. support.ticket.reply)..."
           aria-label="Filter by action"
-          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:min-w-[160px] sm:flex-1"
         />
         <input
           type="search"
           value={actorFilter}
-          onChange={(e) => {
-            setActorFilter(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setActorFilter(e.target.value)}
           placeholder="Actor email or UID..."
           aria-label="Filter by actor"
-          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:min-w-[160px] sm:flex-1"
         />
         <input
           type="search"
           value={searchFilter}
-          onChange={(e) => {
-            setSearchFilter(e.target.value);
-            setPage(1);
-          }}
+          onChange={(e) => setSearchFilter(e.target.value)}
           placeholder="Target or reason..."
           aria-label="Search target or reason"
-          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:flex-1 sm:min-w-[160px]"
+          className="h-10 w-44 shrink-0 rounded-xl border border-foreground/15 bg-surface px-3.5 text-sm text-foreground placeholder:text-subtle focus:border-primary-soft focus:outline-none sm:min-w-[160px] sm:flex-1"
         />
         <input
           type="date"
           value={fromDate}
           onChange={(e) => {
             setFromDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="From date"
           title="From date"
@@ -201,7 +245,7 @@ export default function AdminAuditLogPage() {
           value={toDate}
           onChange={(e) => {
             setToDate(e.target.value);
-            setPage(1);
+            resetToFirstPage();
           }}
           aria-label="To date"
           title="To date"
@@ -219,7 +263,7 @@ export default function AdminAuditLogPage() {
               setSearchFilter("");
               setFromDate("");
               setToDate("");
-              setPage(1);
+              resetToFirstPage();
             }}
             className="h-10 w-10 shrink-0"
           >
@@ -255,18 +299,18 @@ export default function AdminAuditLogPage() {
                     Loading audit log...
                   </td>
                 </tr>
-              ) : paginated.items.length === 0 ? (
+              ) : logs.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-10 text-center text-muted">
                     No matching audit entries.
                   </td>
                 </tr>
               ) : (
-                paginated.items.map((entry) => {
+                logs.map((entry) => {
                   const expanded = expandedId === entry.id;
                   return (
                     <tr key={entry.id}>
-                      <td className="font-mono text-xs text-muted whitespace-nowrap">
+                      <td className="font-mono text-xs whitespace-nowrap text-muted">
                         {formatJobDate(entry.createdAt)}
                       </td>
                       <td>
@@ -315,11 +359,15 @@ export default function AdminAuditLogPage() {
             </tbody>
           </table>
         </div>
-        <PaginationControls
-          currentPage={paginated.page}
-          totalItems={paginated.totalItems}
-          pageSize={AUDIT_PAGE_SIZE}
-          onPageChange={setPage}
+        <ServerPaginationControls
+          page={pageIndex + 1}
+          pageSize={pagination.pageSize}
+          itemCount={logs.length}
+          hasMore={pagination.hasMore}
+          totalCount={pagination.totalCount}
+          loading={loading}
+          onPrev={handlePrev}
+          onNext={handleNext}
           itemLabel="audit entries"
           className="px-2 pb-1"
         />

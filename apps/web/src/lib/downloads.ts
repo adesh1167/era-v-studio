@@ -51,11 +51,23 @@ async function readErrorMessage(res: Response): Promise<string> {
   return data?.error || `Download failed (HTTP ${res.status}).`;
 }
 
+function triggerBlobDownload(blob: Blob, filename: string): void {
+  const blobUrl = URL.createObjectURL(blob);
+  try {
+    triggerFileDownload(blobUrl, filename);
+  } finally {
+    setTimeout(() => {
+      URL.revokeObjectURL(blobUrl);
+    }, 10_000);
+  }
+}
+
 export async function downloadSingleJobAsset(params: {
   jobId: string;
   index?: number;
   token: string;
 }): Promise<void> {
+  const index = params.index ?? 0;
   const res = await fetch(`/api/jobs/${encodeURIComponent(params.jobId)}/download`, {
     method: "POST",
     headers: {
@@ -64,7 +76,8 @@ export async function downloadSingleJobAsset(params: {
     },
     body: JSON.stringify({
       mode: "single",
-      index: params.index ?? 0,
+      index,
+      delivery: "stream",
     }),
   });
 
@@ -72,8 +85,13 @@ export async function downloadSingleJobAsset(params: {
     throw new Error(await readErrorMessage(res));
   }
 
-  const payload = (await res.json()) as { url: string; filename: string };
-  triggerFileDownload(payload.url, payload.filename);
+  const blob = await res.blob();
+  const fallbackName = `era-v-${params.jobId.slice(0, 8).toLowerCase()}-${index + 1}`;
+  const filename = parseFilenameFromDisposition(
+    res.headers.get("Content-Disposition"),
+    fallbackName
+  );
+  triggerBlobDownload(blob, filename);
 }
 
 export async function downloadAllJobImages(params: {
@@ -87,7 +105,7 @@ export async function downloadAllJobImages(params: {
       "Content-Type": "application/json",
       Authorization: `Bearer ${params.token}`,
     },
-    body: JSON.stringify({ mode: "all" }),
+    body: JSON.stringify({ mode: "all", delivery: "stream" }),
   });
 
   if (!res.ok) {
@@ -95,16 +113,20 @@ export async function downloadAllJobImages(params: {
   }
 
   const payload = (await res.json()) as {
-    files: Array<{ url: string; filename: string }>;
+    files: Array<{ index: number; filename: string }>;
   };
 
   const total = payload.files.length;
   for (let i = 0; i < total; i++) {
     const file = payload.files[i];
     params.onProgress?.(i + 1, total);
-    triggerFileDownload(file.url, file.filename);
+    await downloadSingleJobAsset({
+      jobId: params.jobId,
+      index: file.index,
+      token: params.token,
+    });
     if (i < total - 1) {
-      await sleep(350);
+      await sleep(300);
     }
   }
 }
@@ -133,12 +155,5 @@ export async function downloadJobZip(params: {
     fallbackName
   );
 
-  const blobUrl = URL.createObjectURL(blob);
-  try {
-    triggerFileDownload(blobUrl, filename);
-  } finally {
-    setTimeout(() => {
-      URL.revokeObjectURL(blobUrl);
-    }, 10_000);
-  }
+  triggerBlobDownload(blob, filename);
 }

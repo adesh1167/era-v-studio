@@ -35,10 +35,10 @@ import {
   Card,
   CreditPackCard,
   MissionCostCarousel,
-  PaginationControls,
+  ServerPaginationControls,
   type MissionCostRow,
 } from "@/components/ui";
-import { paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const TX_PAGE_SIZE = 8;
 
@@ -248,7 +248,13 @@ export function PricingClient({
   );
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [transactions, setTransactions] = useState<CreditTransaction[]>([]);
-  const [txPage, setTxPage] = useState(1);
+  const [txCursorStack, setTxCursorStack] = useState<Array<string | null>>([null]);
+  const [txPageIndex, setTxPageIndex] = useState(0);
+  const [txPagination, setTxPagination] = useState<CursorPaginationMeta>({
+    pageSize: TX_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
   const [txLoading, setTxLoading] = useState(false);
   const [confirmingTxId, setConfirmingTxId] = useState<string | null>(null);
   const [txFeedback, setTxFeedback] = useState<string | null>(null);
@@ -256,27 +262,70 @@ export function PricingClient({
   const isNgn = currency === "NGN";
   const gatewayName = isNgn ? "Paystack (NGN)" : "Polar.sh (USD)";
 
-  const fetchTransactions = useCallback(async () => {
-    if (!user) {
-      setTransactions([]);
-      return;
-    }
-    setTxLoading(true);
-    try {
-      const token = await getIdToken();
-      if (!token) return;
-      const res = await fetch("/api/transactions", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!res.ok) return;
-      const data = (await res.json()) as { transactions?: CreditTransaction[] };
-      setTransactions(data.transactions ?? []);
-    } catch {
-      // Non-fatal
-    } finally {
-      setTxLoading(false);
-    }
-  }, [user, getIdToken]);
+  const fetchTransactions = useCallback(
+    async (cursor: string | null = null) => {
+      if (!user) {
+        setTransactions([]);
+        return;
+      }
+      setTxLoading(true);
+      try {
+        const token = await getIdToken();
+        if (!token) return;
+        const params = new URLSearchParams();
+        params.set("limit", String(TX_PAGE_SIZE));
+        if (cursor) params.set("cursor", cursor);
+        const res = await fetch(`/api/transactions?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) return;
+        const data = (await res.json()) as {
+          transactions?: CreditTransaction[];
+          pagination?: CursorPaginationMeta;
+        };
+        const items = data.transactions ?? [];
+        setTransactions(items);
+        setTxPagination(
+          data.pagination ?? {
+            pageSize: TX_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: items.length,
+          }
+        );
+        if (!cursor) {
+          setTxCursorStack([null]);
+          setTxPageIndex(0);
+        }
+      } catch {
+        // Non-fatal
+      } finally {
+        setTxLoading(false);
+      }
+    },
+    [user, getIdToken]
+  );
+
+  const handleTxNext = () => {
+    if (!txPagination.hasMore || !txPagination.nextCursor || txLoading) return;
+    const nextCursor = txPagination.nextCursor;
+    const nextIdx = txPageIndex + 1;
+    setTxCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(nextCursor);
+      return copy;
+    });
+    setTxPageIndex(nextIdx);
+    void fetchTransactions(nextCursor);
+  };
+
+  const handleTxPrev = () => {
+    if (txPageIndex <= 0 || txLoading) return;
+    const prevIdx = Math.max(0, txPageIndex - 1);
+    const prevCursor = txCursorStack[prevIdx] ?? null;
+    setTxPageIndex(prevIdx);
+    void fetchTransactions(prevCursor);
+  };
 
   useEffect(() => {
     if (authLoading || !user) {
@@ -289,13 +338,25 @@ export function PricingClient({
       try {
         const token = await getIdToken();
         if (!token || cancelled) return;
-        const res = await fetch("/api/transactions", {
+        const res = await fetch(`/api/transactions?limit=${TX_PAGE_SIZE}`, {
           headers: { Authorization: `Bearer ${token}` },
         });
         if (!res.ok || cancelled) return;
-        const data = (await res.json()) as { transactions?: CreditTransaction[] };
+        const data = (await res.json()) as {
+          transactions?: CreditTransaction[];
+          pagination?: CursorPaginationMeta;
+        };
         if (!cancelled) {
-          setTransactions(data.transactions ?? []);
+          const items = data.transactions ?? [];
+          setTransactions(items);
+          setTxPagination(
+            data.pagination ?? {
+              pageSize: TX_PAGE_SIZE,
+              hasMore: false,
+              nextCursor: null,
+              totalCount: items.length,
+            }
+          );
         }
       } catch {
         // Non-fatal
@@ -676,7 +737,7 @@ export function PricingClient({
             </Card>
           ) : (
             <div className="space-y-3">
-              {paginateItems(transactions, txPage, TX_PAGE_SIZE).items.map((tx) => {
+              {transactions.map((tx) => {
                 const pack = tx.packId ? getCreditPackById(tx.packId) : undefined;
                 const isPending = tx.status === "pending";
                 const isConfirming = confirmingTxId === tx.id;
@@ -762,11 +823,15 @@ export function PricingClient({
                 );
               })}
 
-              <PaginationControls
-                currentPage={txPage}
-                totalItems={transactions.length}
-                pageSize={TX_PAGE_SIZE}
-                onPageChange={setTxPage}
+              <ServerPaginationControls
+                page={txPageIndex + 1}
+                pageSize={txPagination.pageSize}
+                itemCount={transactions.length}
+                hasMore={txPagination.hasMore}
+                totalCount={txPagination.totalCount}
+                loading={txLoading}
+                onPrev={handleTxPrev}
+                onNext={handleTxNext}
                 itemLabel="purchases"
               />
             </div>

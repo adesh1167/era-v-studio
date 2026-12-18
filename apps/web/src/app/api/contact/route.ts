@@ -1,6 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { FieldValue, type Timestamp } from "firebase-admin/firestore";
+import {
+  FieldValue,
+  type QueryDocumentSnapshot,
+  type Timestamp,
+} from "firebase-admin/firestore";
 import { getAdminDb, verifyBearerToken } from "@/lib/firebase/admin";
+import {
+  isMissingIndexError,
+  parsePageLimit,
+  safeCountQuery,
+  type CursorPaginationMeta,
+} from "@/lib/serverPagination";
 import {
   buildTicketEmailMessageId,
   sendContactEmail,
@@ -88,19 +98,79 @@ export async function GET(req: NextRequest) {
     );
   }
 
+  const pageSize = parsePageLimit(
+    req.nextUrl.searchParams.get("limit"),
+    6,
+    30
+  );
+  const cursorId = (req.nextUrl.searchParams.get("cursor") ?? "").trim();
+
   try {
     const adminDb = getAdminDb();
-    const snapshot = await adminDb
-      .collection("contact_messages")
-      .where("userId", "==", decoded.uid)
-      .limit(30)
-      .get();
+    const collection = adminDb.collection("contact_messages");
+    const userQuery = collection.where("userId", "==", decoded.uid);
+    const totalCountPromise = safeCountQuery(userQuery);
 
-    const tickets = snapshot.docs
-      .map((doc) => serializeTicket(doc.id, doc.data()))
-      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    let cursorDoc: QueryDocumentSnapshot | null = null;
+    if (cursorId) {
+      const snap = await collection.doc(cursorId).get();
+      if (snap.exists && snap.data()?.userId === decoded.uid) {
+        cursorDoc = snap as QueryDocumentSnapshot;
+      }
+    }
 
-    return NextResponse.json({ tickets });
+    try {
+      let pagedQuery = userQuery.orderBy("createdAt", "desc");
+      if (cursorDoc) {
+        pagedQuery = pagedQuery.startAfter(cursorDoc);
+      }
+      const [snapshot, totalCount] = await Promise.all([
+        pagedQuery.limit(pageSize + 1).get(),
+        totalCountPromise,
+      ]);
+
+      const hasMore = snapshot.docs.length > pageSize;
+      const pageDocs = hasMore ? snapshot.docs.slice(0, pageSize) : snapshot.docs;
+      const tickets = pageDocs.map((doc) => serializeTicket(doc.id, doc.data()));
+
+      const pagination: CursorPaginationMeta = {
+        pageSize,
+        hasMore,
+        nextCursor: hasMore ? pageDocs[pageDocs.length - 1]?.id ?? null : null,
+        ...(typeof totalCount === "number" ? { totalCount } : {}),
+      };
+
+      return NextResponse.json({ tickets, pagination });
+    } catch (queryErr) {
+      if (!isMissingIndexError(queryErr)) {
+        throw queryErr;
+      }
+
+      // Fallback when composite index (userId, createdAt) is still building
+      const [snapshot, totalCount] = await Promise.all([
+        userQuery.limit(100).get(),
+        totalCountPromise,
+      ]);
+      const sorted = snapshot.docs
+        .map((doc) => serializeTicket(doc.id, doc.data()))
+        .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+      const startIdx = cursorId
+        ? Math.max(0, sorted.findIndex((item) => item.id === cursorId) + 1)
+        : 0;
+      const slice = sorted.slice(startIdx, startIdx + pageSize + 1);
+      const hasMore = slice.length > pageSize;
+      const tickets = hasMore ? slice.slice(0, pageSize) : slice;
+
+      const pagination: CursorPaginationMeta = {
+        pageSize,
+        hasMore,
+        nextCursor: hasMore ? tickets[tickets.length - 1]?.id ?? null : null,
+        totalCount: totalCount ?? sorted.length,
+      };
+
+      return NextResponse.json({ tickets, pagination });
+    }
   } catch (error) {
     console.error("[contact] Failed to list user support tickets:", error);
     return NextResponse.json(

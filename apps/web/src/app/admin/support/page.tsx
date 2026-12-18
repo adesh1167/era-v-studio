@@ -22,13 +22,19 @@ import type {
   AdminJobView,
   AdminUserSummary,
 } from "@retro-studio/shared";
-import { Alert, Badge, Button, Card, PaginationControls } from "@/components/ui";
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  ServerPaginationControls,
+} from "@/components/ui";
 import { useAdmin } from "@/components/admin/AdminContext";
 import { AdminDialog } from "@/components/admin/AdminDialog";
 import { JobDebugModal } from "@/components/admin/JobDebugModal";
 import { SupportTicketsPanel } from "@/components/admin/SupportTicketsPanel";
 import { formatJobDate } from "@/lib/jobs";
-import { paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const USERS_PAGE_SIZE = 10;
 
@@ -54,7 +60,15 @@ function SupportLookupContent() {
   const [openTicketCount, setOpenTicketCount] = useState<number | null>(null);
   const [query, setQuery] = useState(initialQuery);
   const [users, setUsers] = useState<AdminUserSummary[]>([]);
-  const [usersPage, setUsersPage] = useState(1);
+  const [usersCursorStack, setUsersCursorStack] = useState<Array<string | null>>([
+    null,
+  ]);
+  const [usersPageIndex, setUsersPageIndex] = useState(0);
+  const [usersPagination, setUsersPagination] = useState<CursorPaginationMeta>({
+    pageSize: USERS_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
   const [searching, setSearching] = useState(true);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
   const [detail, setDetail] = useState<AdminCustomerDetail | null>(null);
@@ -107,17 +121,38 @@ function SupportLookupContent() {
   );
 
   const runSearch = useCallback(
-    async (searchText: string, autoSelectSingle = false) => {
+    async (
+      searchText: string,
+      autoSelectSingle = false,
+      cursor: string | null = null
+    ) => {
       setSearching(true);
       setError(null);
       try {
-        const qs = searchText.trim()
-          ? `?q=${encodeURIComponent(searchText.trim())}`
-          : "";
-        const res = await adminFetch<{ users: AdminUserSummary[] }>(
-          `/api/admin/users${qs}`
-        );
+        const params = new URLSearchParams();
+        params.set("limit", String(USERS_PAGE_SIZE));
+        if (searchText.trim()) {
+          params.set("q", searchText.trim());
+        } else if (cursor) {
+          params.set("cursor", cursor);
+        }
+        const res = await adminFetch<{
+          users: AdminUserSummary[];
+          pagination?: CursorPaginationMeta;
+        }>(`/api/admin/users?${params.toString()}`);
         setUsers(res.users);
+        setUsersPagination(
+          res.pagination ?? {
+            pageSize: USERS_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: res.users.length,
+          }
+        );
+        if (!cursor) {
+          setUsersCursorStack([null]);
+          setUsersPageIndex(0);
+        }
         if (autoSelectSingle && res.users.length === 1) {
           await loadCustomerDetail(res.users[0].uid);
         }
@@ -132,18 +167,52 @@ function SupportLookupContent() {
     [adminFetch, loadCustomerDetail]
   );
 
+  const handleUsersNext = () => {
+    if (!usersPagination.hasMore || !usersPagination.nextCursor || searching) {
+      return;
+    }
+    const nextCursor = usersPagination.nextCursor;
+    const nextIdx = usersPageIndex + 1;
+    setUsersCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(nextCursor);
+      return copy;
+    });
+    setUsersPageIndex(nextIdx);
+    void runSearch(query, false, nextCursor);
+  };
+
+  const handleUsersPrev = () => {
+    if (usersPageIndex <= 0 || searching) return;
+    const prevIdx = Math.max(0, usersPageIndex - 1);
+    const prevCursor = usersCursorStack[prevIdx] ?? null;
+    setUsersPageIndex(prevIdx);
+    void runSearch(query, false, prevCursor);
+  };
+
   useEffect(() => {
     let cancelled = false;
     async function init() {
       try {
-        const qs = initialQuery.trim()
-          ? `?q=${encodeURIComponent(initialQuery.trim())}`
-          : "";
-        const res = await adminFetch<{ users: AdminUserSummary[] }>(
-          `/api/admin/users${qs}`
-        );
+        const params = new URLSearchParams();
+        params.set("limit", String(USERS_PAGE_SIZE));
+        if (initialQuery.trim()) {
+          params.set("q", initialQuery.trim());
+        }
+        const res = await adminFetch<{
+          users: AdminUserSummary[];
+          pagination?: CursorPaginationMeta;
+        }>(`/api/admin/users?${params.toString()}`);
         if (cancelled) return;
         setUsers(res.users);
+        setUsersPagination(
+          res.pagination ?? {
+            pageSize: USERS_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: res.users.length,
+          }
+        );
         setError(null);
         if (initialQuery && res.users.length === 1) {
           const detailRes = await adminFetch<AdminCustomerDetail>(
@@ -401,7 +470,7 @@ function SupportLookupContent() {
           <div className="flex items-center justify-between px-2 pt-1">
             <span className="font-mono text-[11px] font-bold tracking-wider text-muted uppercase">
               {query.trim() ? "Search Matches" : "Recent Customers"} (
-              {users.length})
+              {usersPagination.totalCount ?? users.length})
             </span>
             {searching ? (
               <Loader2
@@ -418,7 +487,7 @@ function SupportLookupContent() {
           ) : (
             <>
               <div className="space-y-1.5 pr-1">
-                {paginateItems(users, usersPage, USERS_PAGE_SIZE).items.map((u) => {
+                {users.map((u) => {
                 const selected = selectedUid === u.uid;
                 return (
                   <button
@@ -453,11 +522,15 @@ function SupportLookupContent() {
                 );
               })}
               </div>
-              <PaginationControls
-                currentPage={usersPage}
-                totalItems={users.length}
-                pageSize={USERS_PAGE_SIZE}
-                onPageChange={setUsersPage}
+              <ServerPaginationControls
+                page={usersPageIndex + 1}
+                pageSize={usersPagination.pageSize}
+                itemCount={users.length}
+                hasMore={usersPagination.hasMore}
+                totalCount={usersPagination.totalCount}
+                loading={searching}
+                onPrev={handleUsersPrev}
+                onNext={handleUsersNext}
                 itemLabel="customers"
                 className="px-1 pt-2"
               />

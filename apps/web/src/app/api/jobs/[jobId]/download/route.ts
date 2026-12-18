@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getTemplateById } from "@retro-studio/shared";
 import { getAdminDb, verifyBearerToken } from "@/lib/firebase/admin";
+import { getR2PublicUrl } from "@/lib/r2";
 import {
   createR2PresignedGetUrl,
   extractR2KeyFromUrl,
@@ -10,6 +11,98 @@ import {
 import { createZipBuffer } from "@/lib/zip";
 
 type DownloadMode = "single" | "all" | "zip";
+
+class MissingAssetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "MissingAssetError";
+  }
+}
+
+function isR2NotFoundError(error: unknown): boolean {
+  const err = error as {
+    name?: string;
+    Code?: string;
+    $metadata?: { httpStatusCode?: number };
+  };
+  return (
+    err?.$metadata?.httpStatusCode === 404 ||
+    err?.name === "NotFound" ||
+    err?.name === "NoSuchKey" ||
+    err?.Code === "NotFound" ||
+    err?.Code === "NoSuchKey"
+  );
+}
+
+async function fetchJobOutputBuffer(item: {
+  url: string;
+  key: string;
+}): Promise<Buffer> {
+  const candidateUrls: string[] = [];
+  const trimmedUrl = item.url.trim();
+  if (/^https?:\/\//i.test(trimmedUrl)) {
+    candidateUrls.push(trimmedUrl);
+  }
+  const publicUrl = getR2PublicUrl(item.key);
+  if (/^https?:\/\//i.test(publicUrl) && !candidateUrls.includes(publicUrl)) {
+    candidateUrls.push(publicUrl);
+  }
+
+  let sawNotFound = false;
+  for (const candidateUrl of candidateUrls) {
+    try {
+      const res = await fetch(candidateUrl, {
+        signal: AbortSignal.timeout(25_000),
+      });
+      if (res.ok) {
+        return Buffer.from(await res.arrayBuffer());
+      }
+      if (res.status === 404) {
+        sawNotFound = true;
+      }
+    } catch (fetchErr) {
+      console.warn(
+        `[api/jobs/download] Public fetch failed for ${item.key}, trying fallback:`,
+        fetchErr instanceof Error ? fetchErr.message : fetchErr
+      );
+    }
+  }
+
+  try {
+    return await getR2ObjectBuffer(item.key);
+  } catch (s3Err) {
+    if (sawNotFound || isR2NotFoundError(s3Err)) {
+      throw new MissingAssetError(
+        "One or more files have expired or are no longer available."
+      );
+    }
+    throw s3Err;
+  }
+}
+
+async function resolveDownloadUrl(item: {
+  url: string;
+  key: string;
+  filename: string;
+  contentType: string;
+}): Promise<string> {
+  try {
+    return await createR2PresignedGetUrl({
+      key: item.key,
+      filename: item.filename,
+      contentType: item.contentType,
+    });
+  } catch (signErr) {
+    if (/^https?:\/\//i.test(item.url.trim())) {
+      console.warn(
+        `[api/jobs/download] Presign failed for ${item.key}; falling back to public URL:`,
+        signErr instanceof Error ? signErr.message : signErr
+      );
+      return item.url.trim();
+    }
+    throw signErr;
+  }
+}
 
 function slugifyTitle(value: string): string {
   const slug = value
@@ -67,9 +160,13 @@ export async function POST(
       );
     }
 
-    let body: { mode?: unknown; index?: unknown } = {};
+    let body: { mode?: unknown; index?: unknown; delivery?: unknown } = {};
     try {
-      body = (await req.json()) as { mode?: unknown; index?: unknown };
+      body = (await req.json()) as {
+        mode?: unknown;
+        index?: unknown;
+        delivery?: unknown;
+      };
     } catch {
       body = {};
     }
@@ -77,6 +174,7 @@ export async function POST(
     const rawMode = String(body.mode ?? "single").trim();
     const mode: DownloadMode =
       rawMode === "all" || rawMode === "zip" ? rawMode : "single";
+    const delivery = String(body.delivery ?? "url").trim();
 
     const snap = await getAdminDb().collection("jobs").doc(jobId).get();
     if (!snap.exists) {
@@ -130,7 +228,7 @@ export async function POST(
           : `era-v-${baseSlug}-${shortId}-${index + 1}.${imageMeta.ext}`
       );
       const contentType = isVideo ? "video/mp4" : imageMeta.contentType;
-      return { key, filename, contentType };
+      return { url, key, filename, contentType };
     });
 
     if (mode === "single") {
@@ -146,11 +244,20 @@ export async function POST(
         );
       }
 
-      const signedUrl = await createR2PresignedGetUrl({
-        key: target.key,
-        filename: target.filename,
-        contentType: target.contentType,
-      });
+      if (delivery === "stream") {
+        const buffer = await fetchJobOutputBuffer(target);
+        return new NextResponse(new Uint8Array(buffer), {
+          status: 200,
+          headers: {
+            "Content-Type": target.contentType,
+            "Content-Disposition": `attachment; filename="${target.filename}"`,
+            "Content-Length": String(buffer.byteLength),
+            "Cache-Control": "private, no-store",
+          },
+        });
+      }
+
+      const signedUrl = await resolveDownloadUrl(target);
 
       return NextResponse.json({
         url: signedUrl,
@@ -159,13 +266,18 @@ export async function POST(
     }
 
     if (mode === "all") {
+      if (delivery === "stream") {
+        return NextResponse.json({
+          files: items.map((item, index) => ({
+            index,
+            filename: item.filename,
+          })),
+        });
+      }
+
       const files = await Promise.all(
         items.map(async (item) => ({
-          url: await createR2PresignedGetUrl({
-            key: item.key,
-            filename: item.filename,
-            contentType: item.contentType,
-          }),
+          url: await resolveDownloadUrl(item),
           filename: item.filename,
         }))
       );
@@ -177,7 +289,7 @@ export async function POST(
     const buffers = await Promise.all(
       items.map(async (item) => ({
         name: item.filename,
-        data: await getR2ObjectBuffer(item.key),
+        data: await fetchJobOutputBuffer(item),
       }))
     );
 
@@ -196,6 +308,9 @@ export async function POST(
       },
     });
   } catch (error) {
+    if (error instanceof MissingAssetError) {
+      return NextResponse.json({ error: error.message }, { status: 404 });
+    }
     console.error("[api/jobs/download] Failed:", error);
     const detail =
       process.env.NODE_ENV !== "production" && error instanceof Error

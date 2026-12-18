@@ -25,7 +25,7 @@ import {
   getTemplateById,
   type GenerationJob,
 } from "@retro-studio/shared";
-import { collection, onSnapshot, query, where } from "firebase/firestore";
+import { doc, onSnapshot } from "firebase/firestore";
 import { useAuth } from "@/components/AuthProvider";
 import {
   Alert,
@@ -34,9 +34,9 @@ import {
   Button,
   ButtonLink,
   Card,
-  PaginationControls,
+  ServerPaginationControls,
 } from "@/components/ui";
-import { paginateItems } from "@/lib/pagination";
+import type { CursorPaginationMeta } from "@/lib/serverPagination";
 
 const GALLERY_PAGE_SIZE = 9;
 import {
@@ -117,7 +117,14 @@ export function GalleryClient() {
     items: GenerationJob[];
   }>({ uid: null, items: [] });
   const [filter, setFilter] = useState<GalleryFilter>("all");
-  const [galleryPage, setGalleryPage] = useState(1);
+  const [cursorStack, setCursorStack] = useState<Array<string | null>>([null]);
+  const [pageIndex, setPageIndex] = useState(0);
+  const [pagination, setPagination] = useState<CursorPaginationMeta>({
+    pageSize: GALLERY_PAGE_SIZE,
+    hasMore: false,
+    nextCursor: null,
+  });
+  const [pageLoading, setPageLoading] = useState(false);
   const [copiedJobId, setCopiedJobId] = useState<string | null>(null);
   const [lightbox, setLightbox] = useState<LightboxState | null>(null);
   const [downloading, setDownloading] = useState<{
@@ -131,36 +138,135 @@ export function GalleryClient() {
     () => (user && jobsState.uid === user.uid ? jobsState.items : []),
     [user, jobsState]
   );
-  const jobsLoading = Boolean(user && jobsState.uid !== user.uid);
+  const jobsLoading = Boolean(user && (jobsState.uid !== user.uid || pageLoading));
+  const currentCursor = cursorStack[pageIndex] ?? null;
 
-  // Real-time listener for user's generation jobs
+  // Server-side paginated fetch for user's gallery creations
   useEffect(() => {
     if (!user) {
       return;
     }
 
-    const db = getFirebaseDb();
-    const q = query(collection(db, "jobs"), where("userId", "==", user.uid));
+    let cancelled = false;
+    setPageLoading(true);
 
-    const unsubscribe = onSnapshot(
-      q,
-      (snapshot) => {
-        const parsed = snapshot.docs
-          .map((d) =>
-            parseGenerationJob(d.id, d.data() as Record<string, unknown>)
-          )
-          .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    async function fetchPage() {
+      try {
+        const token = await getIdToken();
+        if (!token || cancelled) return;
+        const params = new URLSearchParams();
+        params.set("filter", filter);
+        params.set("limit", String(GALLERY_PAGE_SIZE));
+        if (currentCursor) params.set("cursor", currentCursor);
 
-        setJobsState({ uid: user.uid, items: parsed });
-      },
-      (error) => {
+        const res = await fetch(`/api/jobs?${params.toString()}`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!res.ok) {
+          throw new Error("Unable to load creations.");
+        }
+        const data = (await res.json()) as {
+          jobs?: GenerationJob[];
+          pagination?: CursorPaginationMeta;
+        };
+        if (cancelled) return;
+        const items = Array.isArray(data.jobs) ? data.jobs : [];
+        setJobsState({ uid: user!.uid, items });
+        setPagination(
+          data.pagination ?? {
+            pageSize: GALLERY_PAGE_SIZE,
+            hasMore: false,
+            nextCursor: null,
+            totalCount: items.length,
+          }
+        );
+      } catch (error) {
+        if (cancelled) return;
         console.error("Failed to load gallery jobs:", error);
-        setJobsState({ uid: user.uid, items: [] });
+        setJobsState({ uid: user!.uid, items: [] });
+      } finally {
+        if (!cancelled) {
+          setPageLoading(false);
+        }
       }
+    }
+
+    void fetchPage();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, filter, currentCursor, getIdToken]);
+
+  // Targeted real-time listeners ONLY for active (in-progress) jobs on the current page
+  const activeJobIdsKey = useMemo(
+    () =>
+      jobs
+        .filter((j) => isJobInProgress(j.status))
+        .map((j) => j.id)
+        .join(","),
+    [jobs]
+  );
+
+  useEffect(() => {
+    if (!user || !activeJobIdsKey) {
+      return;
+    }
+    const db = getFirebaseDb();
+    const ids = activeJobIdsKey.split(",").filter(Boolean);
+    const unsubs = ids.map((jobId) =>
+      onSnapshot(
+        doc(db, "jobs", jobId),
+        (snap) => {
+          if (!snap.exists()) return;
+          const updated = parseGenerationJob(
+            snap.id,
+            snap.data() as Record<string, unknown>
+          );
+          setJobsState((prev) => {
+            if (prev.uid !== user.uid) return prev;
+            return {
+              uid: prev.uid,
+              items: prev.items.map((item) =>
+                item.id === updated.id ? updated : item
+              ),
+            };
+          });
+        },
+        (err) => {
+          console.warn("[gallery] Live job listener error:", err);
+        }
+      )
     );
 
-    return () => unsubscribe();
-  }, [user]);
+    return () => {
+      for (const unsub of unsubs) {
+        unsub();
+      }
+    };
+  }, [user, activeJobIdsKey]);
+
+  const handleFilterChange = (nextFilter: GalleryFilter) => {
+    if (nextFilter === filter) return;
+    setFilter(nextFilter);
+    setCursorStack([null]);
+    setPageIndex(0);
+  };
+
+  const handleNextPage = () => {
+    if (!pagination.hasMore || !pagination.nextCursor || pageLoading) return;
+    const nextIdx = pageIndex + 1;
+    setCursorStack((prev) => {
+      const copy = prev.slice(0, nextIdx);
+      copy.push(pagination.nextCursor);
+      return copy;
+    });
+    setPageIndex(nextIdx);
+  };
+
+  const handlePrevPage = () => {
+    if (pageIndex <= 0 || pageLoading) return;
+    setPageIndex((prev) => Math.max(0, prev - 1));
+  };
 
   // Fallback light-dismiss for browsers without native <dialog closedby="any">
   useEffect(() => {
@@ -217,21 +323,6 @@ export function GalleryClient() {
       dialog.close();
     }
   }, [lightbox]);
-
-  const filteredJobs = useMemo(() => {
-    return jobs.filter((job) => {
-      if (filter === "videos") {
-        return job.outputType !== "selfie_pack";
-      }
-      if (filter === "selfie_packs") {
-        return job.outputType === "selfie_pack";
-      }
-      if (filter === "active") {
-        return isJobInProgress(job.status);
-      }
-      return true;
-    });
-  }, [jobs, filter]);
 
   function openLightbox(job: GenerationJob, index: number) {
     const tpl = getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
@@ -463,7 +554,7 @@ export function GalleryClient() {
             <button
               key={item.id}
               type="button"
-              onClick={() => setFilter(item.id)}
+              onClick={() => handleFilterChange(item.id)}
               className={`relative rounded-lg px-4 py-2 font-mono text-xs font-semibold tracking-wider uppercase transition-colors ${
                 active
                   ? "text-primary-foreground z-1"
@@ -510,7 +601,7 @@ export function GalleryClient() {
             <GalleryCardSkeleton key={idx} />
           ))}
         </div>
-      ) : filteredJobs.length === 0 ? (
+      ) : jobs.length === 0 ? (
         <Card variant="panel" className="p-12 text-center">
           <p className="font-display text-2xl tracking-wide text-foreground">
             NOTHING HERE YET
@@ -532,7 +623,7 @@ export function GalleryClient() {
       ) : (
         <>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {paginateItems(filteredJobs, galleryPage, GALLERY_PAGE_SIZE).items.map((job, idx) => {
+            {jobs.map((job, idx) => {
             const template =
               getTemplateById(job.templateId) ?? RETRO_TEMPLATES[0];
             const costInfo = GENERATION_COSTS[job.outputType];
@@ -859,11 +950,15 @@ export function GalleryClient() {
             );
           })}
           </div>
-          <PaginationControls
-            currentPage={galleryPage}
-            totalItems={filteredJobs.length}
-            pageSize={GALLERY_PAGE_SIZE}
-            onPageChange={setGalleryPage}
+          <ServerPaginationControls
+            page={pageIndex + 1}
+            pageSize={pagination.pageSize}
+            itemCount={jobs.length}
+            hasMore={pagination.hasMore}
+            totalCount={pagination.totalCount}
+            loading={pageLoading}
+            onPrev={handlePrevPage}
+            onNext={handleNextPage}
             itemLabel="items"
             className="mt-4"
           />

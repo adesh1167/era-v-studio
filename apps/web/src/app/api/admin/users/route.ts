@@ -1,8 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
+import type { QueryDocumentSnapshot } from "firebase-admin/firestore";
 import type { AdminUserSummary } from "@retro-studio/shared";
 import { verifyAdminRequest } from "@/lib/adminAuth";
 import { serializeAdminUserSummary } from "@/lib/adminSerializers";
 import { getAdminAuth, getAdminDb } from "@/lib/firebase/admin";
+import {
+  parsePageLimit,
+  safeCountQuery,
+  type CursorPaginationMeta,
+} from "@/lib/serverPagination";
+
+const DEFAULT_PAGE_SIZE = 10;
+const MAX_PAGE_SIZE = 50;
 
 export async function GET(req: NextRequest) {
   const auth = await verifyAdminRequest(req, ["super_admin", "support"]);
@@ -11,22 +20,50 @@ export async function GET(req: NextRequest) {
   }
 
   const q = (req.nextUrl.searchParams.get("q") ?? "").trim();
+  const pageSize = parsePageLimit(
+    req.nextUrl.searchParams.get("limit"),
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE
+  );
+  const cursorId = (req.nextUrl.searchParams.get("cursor") ?? "").trim();
   const db = getAdminDb();
   const adminAuth = getAdminAuth();
 
   try {
     if (!q) {
-      const snap = await db.collection("users").limit(50).get();
-      const users = snap.docs
-        .map((doc) => serializeAdminUserSummary(doc.id, doc.data()))
-        .sort((a, b) => {
-          const aMs = Date.parse(a.updatedAt || a.createdAt) || 0;
-          const bMs = Date.parse(b.updatedAt || b.createdAt) || 0;
-          return bMs - aMs;
-        })
-        .slice(0, 25);
+      const usersCol = db.collection("users");
+      let cursorDoc: QueryDocumentSnapshot | null = null;
+      if (cursorId) {
+        const snap = await usersCol.doc(cursorId).get();
+        if (snap.exists) {
+          cursorDoc = snap as QueryDocumentSnapshot;
+        }
+      }
 
-      return NextResponse.json({ users, query: "" });
+      let pagedQuery = usersCol.orderBy("updatedAt", "desc");
+      if (cursorDoc) {
+        pagedQuery = pagedQuery.startAfter(cursorDoc);
+      }
+
+      const [snap, totalCount] = await Promise.all([
+        pagedQuery.limit(pageSize + 1).get(),
+        safeCountQuery(usersCol),
+      ]);
+
+      const hasMore = snap.docs.length > pageSize;
+      const pageDocs = hasMore ? snap.docs.slice(0, pageSize) : snap.docs;
+      const users = pageDocs.map((doc) =>
+        serializeAdminUserSummary(doc.id, doc.data())
+      );
+
+      const pagination: CursorPaginationMeta = {
+        pageSize,
+        hasMore,
+        nextCursor: hasMore ? pageDocs[pageDocs.length - 1]?.id ?? null : null,
+        ...(typeof totalCount === "number" ? { totalCount } : {}),
+      };
+
+      return NextResponse.json({ users, query: "", pagination });
     }
 
     const foundByUid = new Map<string, AdminUserSummary>();
@@ -143,9 +180,18 @@ export async function GET(req: NextRequest) {
       }
     }
 
+    const users = Array.from(foundByUid.values());
+    const pagination: CursorPaginationMeta = {
+      pageSize,
+      hasMore: false,
+      nextCursor: null,
+      totalCount: users.length,
+    };
+
     return NextResponse.json({
-      users: Array.from(foundByUid.values()),
+      users,
       query: q,
+      pagination,
     });
   } catch (error) {
     console.error("[admin/users] Search failed:", error);

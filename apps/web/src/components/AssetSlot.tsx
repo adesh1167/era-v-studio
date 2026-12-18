@@ -34,13 +34,16 @@ export function AssetSlot({
   imageClassName = "",
   overlay,
 }: AssetSlotProps) {
-  const [imageFailed, setImageFailed] = useState(false);
-  const [videoFailed, setVideoFailed] = useState(false);
+  const [failedImageSrc, setFailedImageSrc] = useState<string | null>(null);
+  const [failedVideoSrc, setFailedVideoSrc] = useState<string | null>(null);
   const [isHovering, setIsHovering] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
-  const showPlaceholder = !src || imageFailed;
+  const imageFailed = Boolean(src && failedImageSrc === src);
+  const videoFailed = Boolean(videoSrc && failedVideoSrc === videoSrc);
   const showVideo = Boolean(videoSrc && !videoFailed && hoverPlayVideo);
+  const videoOnly = Boolean(showVideo && (!src || imageFailed));
+  const showPlaceholder = (!src || imageFailed) && !videoOnly;
   const clipPositionClass =
     clipBadgePosition === "bottom-right"
       ? "right-2.5 bottom-2.5"
@@ -99,7 +102,7 @@ export function AssetSlot({
             <span className="h-2.5 w-2.5 border-r border-b border-primary-soft/50" />
           </div>
         </div>
-      ) : (
+      ) : src && !imageFailed ? (
         <Image
           src={src}
           alt={alt}
@@ -108,12 +111,12 @@ export function AssetSlot({
           priority={priority}
           fetchPriority={priority ? "high" : undefined}
           loading={priority ? "eager" : "lazy"}
-          onError={() => setImageFailed(true)}
+          onError={() => setFailedImageSrc(src)}
           className={`object-cover transition duration-500 ${
             isHovering && showVideo ? "opacity-0" : "opacity-100"
           } ${imageClassName}`}
         />
-      )}
+      ) : null}
 
       {showVideo ? (
         <video
@@ -122,10 +125,10 @@ export function AssetSlot({
           muted
           loop
           playsInline
-          preload="none"
-          onError={() => setVideoFailed(true)}
+          preload={videoOnly ? "metadata" : "none"}
+          onError={() => setFailedVideoSrc(videoSrc ?? null)}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${
-            isHovering ? "opacity-100" : "opacity-0"
+            isHovering || videoOnly ? "opacity-100" : "opacity-0"
           }`}
         />
       ) : null}

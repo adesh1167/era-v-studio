@@ -37,10 +37,10 @@ import {
 } from "@/components/ui";
 import {
   HERO_ASSETS,
-  SHOWCASE_ITEMS,
   getTemplateAssetForTemplate,
   getWorldAsset,
 } from "@/lib/assets";
+import { useLiveShowcase } from "@/lib/useLiveShowcase";
 import { useLiveTemplates } from "@/lib/useLiveTemplates";
 import { getClientCouplesExtraCredits } from "@/lib/couplesPricing";
 
@@ -133,6 +133,7 @@ export function LandingClient({
 }: LandingClientProps = {}) {
   const extraCouplesCredits = getClientCouplesExtraCredits(couplesExtraCredits);
   const { templates: liveTemplates } = useLiveTemplates();
+  const { items: liveShowcaseItems } = useLiveShowcase();
   const heroVideoRef = useRef<HTMLVideoElement>(null);
   const [heroMuted, setHeroMuted] = useState(true);
   const [previewMode, setPreviewMode] = useState<HeroPreviewMode>("era_v");
@@ -440,7 +441,7 @@ export function LandingClient({
         />
 
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SHOWCASE_ITEMS.map((item, idx) => (
+          {liveShowcaseItems.map((item, idx) => (
             <motion.div
               key={item.id}
               initial={{ opacity: 0, y: 14 }}
@@ -457,16 +458,16 @@ export function LandingClient({
                 className="group flex h-full flex-col overflow-hidden"
               >
                 <AssetSlot
-                  src={item.asset.imageSrc}
-                  videoSrc={item.asset.videoSrc}
-                  alt={item.asset.alt}
-                  accentFrom={item.asset.accentFrom}
-                  accentTo={item.asset.accentTo}
-                  slotTag={item.asset.slotTag}
+                  src={item.imageSrc ?? undefined}
+                  videoSrc={item.videoSrc ?? undefined}
+                  alt={item.alt}
+                  accentFrom={item.accentFrom}
+                  accentTo={item.accentTo}
+                  slotTag={item.slotTag}
                   hoverPlayVideo
                   className="aspect-[9/14] w-full"
                   overlay={
-                    <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 p-3.5">
+                    <div className="absolute inset-x-0 bottom-0 z-10 space-y-1.5 bg-gradient-to-t from-black/75 via-black/35 to-transparent p-3.5 pt-10">
                       <div className="flex items-center justify-between gap-2">
                         <Badge
                           variant="overlay"
@@ -484,14 +485,14 @@ export function LandingClient({
                         >
                           {item.formatBadge}
                         </Badge>
-                        <span className="font-mono text-[10px] font-semibold text-muted-soft">
+                        <span className="font-mono text-[10px] font-semibold text-white/90">
                           {item.durationOrCount}
                         </span>
                       </div>
-                      <p className="line-clamp-2 text-xs font-semibold text-foreground">
+                      <p className="line-clamp-2 text-xs font-semibold text-white">
                         {item.title}
                       </p>
-                      <div className="flex items-center justify-between font-mono text-[10px] text-muted">
+                      <div className="flex items-center justify-between font-mono text-[10px] text-white/75">
                         <span>{item.creatorHandle}</span>
                         <span>{item.viewsLabel}</span>
                       </div>
